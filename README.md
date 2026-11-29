@@ -99,9 +99,15 @@ dsh plugin add Hits-pano/dsh-easy-paint
 
 ### 设置页总览
 
-六个折叠面板自上而下：**快速出图** → **基础设置** → **SDXL 设置** → **Qwen 设置** → **Z-Image 设置** → **外观**。
+五个折叠面板自上而下：**基础设置** → **快速出图** → **Qwen-Image 设置** → **SDXL 设置** → **Z-Image 设置**。
 
 <img src="./docs/settings-overview.png" width="620" alt="Easy Paint 设置页总览">
+
+### 基础设置
+
+输出目录（可自定义）、自动拉起、选择视觉模型、出图后自检开关、对话框状态胶囊。
+
+<img src="./docs/fold-basic.png" width="620" alt="基础设置面板">
 
 ### 快速出图
 
@@ -118,23 +124,17 @@ dsh plugin add Hits-pano/dsh-easy-paint
 
 <img src="./docs/comfy-path-picker.png" width="620" alt="ComfyUI 路径选择面板">
 
-### 基础设置
+### Qwen-Image 设置
 
-输出目录（可自定义）、连不上时自动启动、模型架构、画幅、自动重试、出图自检。
+Qwen-Image 的主模型、文本编码器、VAE。带推荐模型表格，标出本机装了哪些。
 
-<img src="./docs/fold-basic.png" width="620" alt="基础设置面板">
+<img src="./docs/fold-qwen.png" width="620" alt="Qwen-Image 设置面板">
 
 ### SDXL 设置
 
 单文件 checkpoint + 5 个 LoRA 槽位。LoRA 状态会显示「已装载 / 跨系 / 不兼容 / 未选底模」。
 
 <img src="./docs/fold-sdxl.png" width="620" alt="SDXL 设置面板">
-
-### Qwen 设置
-
-Qwen-Image 的主模型、文本编码器、VAE。带推荐模型表格，标出本机装了哪些。
-
-<img src="./docs/fold-qwen.png" width="620" alt="Qwen 设置面板">
 
 ### Z-Image 设置
 
@@ -419,7 +419,7 @@ Z-Image 架构 —— 独立体系，目前没有 LoRA 生态
 | 项 | 说明 |
 |---|---|
 | 输出目录 | **留空** = 图只留在 ComfyUI 的 `output/Easy Paint/`；**填了路径** = 出图后把图挪过去，ComfyUI 里不留；右侧「打开」按钮打开对应目录 |
-| 连不上时自动启动 | 出图前探活，断了就自动拉起 ComfyUI |
+| 自动拉起 | 出图前探活，断了就自动拉起 ComfyUI |
 | 模型架构 | Qwen-Image / SDXL / Z-Image，决定用哪套工作流 |
 | 画幅 | 7 种比例 |
 | 自动重试 | 0 = 一张，N = 连出 1+N 张不同种子 |
@@ -458,7 +458,7 @@ Z-Image 架构 —— 独立体系，目前没有 LoRA 生态
 | 选择 ComfyUI 路径 | 打开目录树手动选择安装目录 |
 | 状态胶囊 | 右侧那颗，显示实时状态并可点击启停 |
 
-### Qwen 设置
+### Qwen-Image 设置
 
 主模型、文本编码器、VAE、推荐模型表格、采样参数、提示词、参考图上限。
 
@@ -473,9 +473,6 @@ Checkpoint、5 个 LoRA 槽、采样参数、提示词、重绘强度。
 
 diffusion 模型、文本编码器、VAE（带推荐模型表格）、采样参数、提示词、重绘强度。
 
-### 外观
-
-对话框是否显示 ComfyUI 状态胶囊。
 
 ### 配置预警
 
@@ -507,7 +504,7 @@ diffusion 模型、文本编码器、VAE（带推荐模型表格）、采样参�
 
 **Q：路径选好了但状态栏还是「已关联，等待启动」？**
 
-说明路径对了，ComfyUI 没启动。点一下状态胶囊启动，或确认「连不上时自动启动」开关是开的。
+说明路径对了，ComfyUI 没启动。点一下状态胶囊启动，或确认「自动拉起」开关是开的。
 
 **Q：模型下拉是空的？**
 
@@ -567,7 +564,7 @@ diffusion 模型、文本编码器、VAE（带推荐模型表格）、采样参�
 | 文件 / 目录 | 用途 |
 |---|---|
 | `index.js` | Host 侧：注册 `draw_image` 工具、构建三套架构的 ComfyUI 工作流、解析配置、自动启停 ComfyUI、目录浏览与路径校验 |
-| `client.js` | 设置页：6 个折叠面板、状态胶囊、快速出图、目录树、参数预警计算，以及这个插件的全部 CSS |
+| `client.js` | 设置页：5 个折叠面板、状态胶囊、快速出图、目录树、参数预警计算，以及这个插件的全部 CSS |
 | `package.json` | 插件清单，`dsh.bundle.patch` 指向 `cordis.patch.yml` |
 | `cordis.patch.yml` | 插件挂载点（bundle 声明） |
 | `locale/zh.json`、`locale/en.json` | 插件列表卡片的标题与描述（显示在 DSH 的插件页面里） |

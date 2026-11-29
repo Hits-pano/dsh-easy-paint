@@ -40,7 +40,7 @@ window.__ModuleLoader__.load({
     const zh = {
       title: 'Easy Paint',
       lead: '通过本机 ComfyUI 出图，支持切换模型架构。',
-      autoStart: '连不上时自动启动',
+      autoStart: '自动拉起',
       autoStartHint: '出图前先探活；连不上就用下面的 python 把 ComfyUI 拉起来，再提交任务。',
       seatStarting: 'ComfyUI 启动中',
       archLabel: '模型架构',
@@ -114,12 +114,12 @@ window.__ModuleLoader__.load({
       quickClosePreview: '关闭预览',
 
       quickFailed: '出图失败',
-      foldQwen: 'Qwen 设置',
+      foldQwen: 'Qwen-Image 设置',
       foldQwenHint: 'Qwen-Image 分离式三件套（diffusion_models + text_encoders + vae）',
       qwenNote: '三件套和 Z-Image 不通用，别混用。',
       foldZImage: 'Z-Image 设置',
       foldZImageHint: 'Z-Image-Turbo 分离式三件套（diffusion_models + text_encoders + vae）',
-      zimageNote: '三件套和 Qwen 不通用，别混用。',
+      zimageNote: '三件套和 Qwen-Image 不通用，别混用。',
       zimageRecHint: '放进对应目录后点上面的「刷新模型列表」即可识别。主模型有三个量化版本：int8（5.8 GB，已验证）、bf16（11.5 GB，画质最好但显存吃紧）、nvfp4（4.2 GB，需 RTX 50 系）——放进 diffusion_models 就会自动出现在下拉里。',
       zimagePositiveHint: '留空即可。Z-Image 不需要质量标签，用自然语言描述，它会推理；中英文文字渲染是强项。',
       zimageStepsHint: 'Z-Image-Turbo 推荐 6–12 步，8 步是官方甜点。',
@@ -129,11 +129,9 @@ window.__ModuleLoader__.load({
       foldSdxl: 'SDXL 设置',
       foldSdxlHint: 'SDXL 单文件 checkpoint（models/checkpoints）',
       foldParams: '基础设置',
-      foldParamsHint: '输出目录、架构、画幅、重试、出图自检',
-      foldAppearance: '外观设置',
-      foldAppearanceHint: '对话框状态按钮',
-      showStatusSeat: '对话框显示 ComfyUI 状态',
-      showStatusSeatHint: '关闭后输入框右侧不再显示状态胶囊；仍可用本页顶部控制条启动/终止 ComfyUI。改完需重启 DSH 生效。',
+      foldParamsHint: '输出目录、自动启动、视觉模型、出图自检',
+          showStatusSeat: '对话框状态胶囊',
+      showStatusSeatHint: '关闭后输入框右侧不再显示状态胶囊；仍可用本页顶部控制条启动/终止 ComfyUI。保存后立即生效。',
       maxRefImages: '参考图上限',
       maxRefImagesHint: '一次图生图最多用几张参考图。',
       maxRefImagesHintAuto: '硬件推荐 {n} 张（按 {vram} MB 显存自动推算）。',
@@ -173,7 +171,7 @@ window.__ModuleLoader__.load({
     visionModelEmpty: '（空）',
     selfCheckToggle: '出图后自检',
     selfCheckToggleHint: '用上面选的模型检查画面，失败只提示、不丢图、不自动重画',
-      visionCostWarning: '⚠ 视觉自检会用下方所选模型真的看一次图。如果选的是云端 API 模型，每张图都会产生一次调用费用；开自动重试时按张数翻倍。用不按次计费的模型则不产生额外费用。',
+      visionCostWarning: '⚠ 视觉自检会用所选视觉模型看一次图，若选择云端 API 模型可能产生费用',
       visionModelNone: '没有找到支持图片输入的模型（需在 DSH 的模型配置里声明 input: image）',
       visionModelLoading: '正在读取可用模型…',
       saved: '已保存',
@@ -224,7 +222,7 @@ window.__ModuleLoader__.load({
     const en = {
       title: 'Easy Paint',
       lead: 'Generates images through a local ComfyUI instance, with switchable model architectures.',
-      autoStart: 'Start it when unreachable',
+      autoStart: 'Auto-launch',
       autoStartHint: 'Probes before drawing; starts ComfyUI with the python below when it is down.',
       seatStarting: 'ComfyUI starting',
       archLabel: 'Architecture',
@@ -298,12 +296,12 @@ window.__ModuleLoader__.load({
       quickClosePreview: 'Close preview',
 
       quickFailed: 'Render failed',
-      foldQwen: 'Qwen',
+      foldQwen: 'Qwen-Image',
       foldQwenHint: 'Qwen-Image split files (diffusion_models + text_encoders + vae)',
       qwenNote: 'These files are not interchangeable with Z-Image.',
       foldZImage: 'Z-Image',
       foldZImageHint: 'Z-Image-Turbo split files (diffusion_models + text_encoders + vae)',
-      zimageNote: 'These files are not interchangeable with Qwen.',
+      zimageNote: 'These files are not interchangeable with Qwen-Image.',
       zimageRecHint: 'Put the files in the folders above, then hit "Reload models". The main model comes in three quantizations: int8 (5.8 GB, verified), bf16 (11.5 GB, best quality but heavy), nvfp4 (4.2 GB, needs RTX 50 series) — drop one into diffusion_models and it shows up in the dropdown automatically.',
       zimagePositiveHint: 'Leave empty. Z-Image needs no quality tags; describe naturally and it reasons. Strong at rendering Chinese and English text.',
       zimageStepsHint: 'Z-Image-Turbo works best at 6-12 steps; 8 is the official sweet spot.',
@@ -313,11 +311,9 @@ window.__ModuleLoader__.load({
       foldSdxl: 'SDXL',
       foldSdxlHint: 'SDXL single-file checkpoint (models/checkpoints)',
       foldParams: 'Basics',
-      foldParamsHint: 'Output directory, architecture, size, retries, post-check',
-      foldAppearance: 'Appearance',
-      foldAppearanceHint: 'Composer status chip',
-      showStatusSeat: 'Show status chip in composer',
-      showStatusSeatHint: 'When off, the chip next to the composer is hidden; the control bar at the top of this page still starts/stops ComfyUI. Requires a DSH restart to take effect.',
+      foldParamsHint: 'Output directory, autostart, vision model, post-check',
+          showStatusSeat: 'Composer status chip',
+      showStatusSeatHint: 'When off, the chip next to the composer is hidden; the control bar at the top of this page still starts/stops ComfyUI. Takes effect as soon as you save.',
       maxRefImages: 'Reference cap',
       maxRefImagesHint: 'Maximum reference images per img2img call.',
       maxRefImagesHintAuto: 'Hardware recommends {n} (auto from {vram} MB VRAM).',
@@ -357,7 +353,7 @@ window.__ModuleLoader__.load({
     visionModelEmpty: '(none)',
     selfCheckToggle: 'Check after drawing',
     selfCheckToggleHint: 'Inspect the image with the model above; a failed check only warns — the image is kept, nothing is redrawn',
-      visionCostWarning: '⚠ Vision check really calls the selected model once per image. With a cloud API model this costs money every generation, multiplied by auto-retry count. Models that are not billed per call incur no extra cost.',
+      visionCostWarning: '⚠ Vision check looks at each image once with the selected vision model; a cloud API model may incur charges',
       visionModelNone: 'No image-capable model found (set input: image in the DSH model config)',
       visionModelLoading: 'Loading available models…',
       saved: 'Saved',
@@ -999,6 +995,10 @@ window.__ModuleLoader__.load({
   box-shadow: inset 0 1px 0 rgba(128, 128, 128, .12);
 }
 .qwd-fold-body .qwd-group { border-bottom: none; }
+/* 折叠体自带 12px 上内边距，第一项 .qwd-field 又自带 10px，相加 22px，看着离头太远。
+   只去掉「第一项」自己的上内边距，其余各项和别的面板都不受影响。 */
+.qwd-fold-body-pad > .qwd-field:first-child,
+.qwd-fold-body-pad > .qwd-field-column:first-child > .qwd-field { padding-top: 0; }
 /* 折叠面板头部和「可复制模型名」都是 div 模拟的按钮。
    不定义 :focus-visible 时，按 Shift 进入键盘导航模式会套浏览器默认的黑色焦点框，
    和整体配色冲突。这里统一成和输入框一致的蓝色描边。
@@ -1051,8 +1051,13 @@ window.__ModuleLoader__.load({
 .qwd-select:disabled { opacity: .55; }
 .qwd-select-wide { width: 260px; }
 /* 视觉自检的费用警示 */
+/* 自检开关 + 计费提示成组：Switch 自带 border-bottom，同一组里它会把开关和
+   下面的黄框切开，看起来像黄框属于下一项。组内取消这条线、也不留底部内边距，
+   改在整个组末尾补一条，横线就落在黄框下方。 */
+.qwd-checkgroup > .qwd-field { border-bottom: none; padding-bottom: 0; }
+.qwd-checkgroup { border-bottom: 1px solid rgba(128, 128, 128, .12); }
 .qwd-cost-warn {
-  margin: 2px 0 10px; padding: 8px 10px;
+  margin: 8px 0 10px; padding: 8px 10px;
   font-size: 12px; line-height: 1.6;
   color: #e0b054;
   background: rgba(224, 176, 84, .1);
@@ -1159,8 +1164,9 @@ window.__ModuleLoader__.load({
 .qwd-candidate-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qwd-candidate-meta { flex: none; font-size: 11px; color: var(--dsw-alias-text-secondary, #8b8f96); }
 .qwd-switch {
+  /* 圆角方形：7px 圆角（不是高度一半 11px），和状态胶囊同一种语言 */
   position: relative; flex: none; width: 38px; height: 22px; padding: 0;
-  border: none; border-radius: 11px; cursor: pointer;
+  border: none; border-radius: 7px; cursor: pointer;
   background: rgba(128, 128, 128, .38);
   transition: background 160ms cubic-bezier(.22, 1, .36, 1);
 }
@@ -1171,7 +1177,8 @@ window.__ModuleLoader__.load({
 .qwd-switch:focus-visible { outline: 2px solid var(--dsw-alias-accent, #4a7bd0); outline-offset: 2px; }
 .qwd-switch:disabled { opacity: .5; cursor: not-allowed; }
 .qwd-switch-knob {
-  position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  /* 滑块也用圆角方形，和轨道同一套 */
+  position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 4px;
   background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .35);
   transition: transform 160ms cubic-bezier(.22, 1, .36, 1);
 }
@@ -1374,7 +1381,7 @@ window.__ModuleLoader__.load({
      */
     const foldState = {
       basic: false, quick: false, qwen: false, sdxl: false,
-      params: false, advanced: false, appearance: false, zimage: false,
+      params: false, advanced: false, zimage: false,
     }
 
     function EasyPaintSettings(props) {
@@ -1589,10 +1596,15 @@ window.__ModuleLoader__.load({
 
       /** 保存成功后统一同步 state：config 存服务端返回值，draft 重新拉平 */
       const applySavedConfig = (data, fallback) => {
-        setConfig(data?.config ?? fallback)
+        const next = data?.config ?? fallback
+        setConfig(next)
         setDraft({ ...(data?.config ?? {}) })
         setBad(false)
         setMessage(t('saved'))
+        // 胶囊显隐即时生效：保存完就广播，不用等 DSH 重启
+        if (next && typeof next.showStatusSeat === 'boolean') {
+          broadcastSeatEnabled(next.showStatusSeat !== false)
+        }
       }
 
       const save = async (field, cast, explicit) => {
@@ -2056,14 +2068,6 @@ window.__ModuleLoader__.load({
         ),
 
         h(Fold, {
-          title: t('foldQuickDraw'), sub: t('foldQuickDrawHint'),
-          open: openFolds.quick === true, onToggle: () => toggleFold('quick'),
-        },
-          h(QuickDraw, { t, disabled }),
-        ),
-
-
-        h(Fold, {
           title: t('foldParams'), sub: t('foldParamsHint'),
           open: openFolds.params === true, onToggle: () => toggleFold('params'), dirty: panelDirty('params'),
         },
@@ -2150,18 +2154,170 @@ window.__ModuleLoader__.load({
           : null,
         // 自检单独一个开关：选了模型不等于每次都自检，
         // 云端模型每次自检都是一次计费，得让用户自己决定。
+        // 开关和计费提示包成一组：Switch 自带的 border-bottom 在组内会变成
+        // 一条横在「开关」和「黄框」之间的分隔线，看着像黄框属于下一项。
+        // 这一组去掉内部的横线，只在整个组末尾补一条，横线就落在黄框下方了。
+        h('div', { className: 'qwd-checkgroup' },
+          h(Switch, {
+            label: t('selfCheckToggle'), hint: t('selfCheckToggleHint'),
+            checked: draft.selfCheck === 'vision',
+            disabled,
+            onChange: (on) => { patch('selfCheck', on ? 'vision' : 'off') },
+          }),
+          // 自检会调用真实模型：云端按次计费，本地免费。必须让用户看见。
+          draft.selfCheck === 'vision'
+            ? h('p', { className: 'qwd-cost-warn' }, t('visionCostWarning'))
+            : null,
+        ),
+
+
+        // 原来单独占一个「外观设置」折叠面板，只有这一项，收在一层里反而多点一次。
+        // 挪进基础设置，和输出目录、视觉模型这些「全局开关」放一起。
         h(Switch, {
-          label: t('selfCheckToggle'), hint: t('selfCheckToggleHint'),
-          checked: draft.selfCheck === 'vision',
-          disabled,
-          onChange: (on) => { patch('selfCheck', on ? 'vision' : 'off') },
+          label: t('showStatusSeat'), hint: t('showStatusSeatHint'),
+          checked: draft.showStatusSeat !== false, disabled,
+          onChange: (v) => { patch('showStatusSeat', v) },
         }),
-        // 自检会调用真实模型：云端按次计费，本地免费。必须让用户看见。
-        draft.selfCheck === 'vision'
-          ? h('p', { className: 'qwd-cost-warn' }, t('visionCostWarning'))
+        ),
+
+
+        h(Fold, {
+          title: t('foldQuickDraw'), sub: t('foldQuickDrawHint'),
+          open: openFolds.quick === true, onToggle: () => toggleFold('quick'),
+        },
+          h(QuickDraw, { t, disabled }),
+        ),
+
+
+        h(Fold, {
+          title: t('foldQwen'), sub: t('foldQwenHint'),
+          open: openFolds.qwen === true, onToggle: () => toggleFold('qwen'), dirty: panelDirty('qwen'),
+          warn: qwenPanelWarn,
+        },
+        modelsStale
+          ? h('p', { className: 'qwd-hint', style: { margin: '0 0 8px' } }, t('modelStale'))
           : null,
+        h('div', { className: 'qwd-group-head' },
+          h('button', {
+            type: 'button', className: 'qwd-mini', disabled: disabled || refreshingModels,
+            onClick: async () => {
+              setRefreshingModels(true)
+              try { await refreshModels() } finally { setRefreshingModels(false) }
+            },
+          }, refreshingModels ? t('reloading') : t('reload')),
+        ),
+        h('p', { className: 'qwd-hint', style: { margin: '0 0 10px' } }, t('qwenNote')),
+
+        // 新用户不知道该装什么模型：列出实测可用的一套，标出本机装了哪些
+        recommended
+          ? h('div', { className: 'qwd-recommend' },
+            h('div', { className: 'qwd-recommend-head' },
+              h('span', null, t('recTitle')),
+            ),
+            h('table', { className: 'qwd-recommend-table' },
+              h('thead', null,
+                h('tr', null,
+                  h('th', null, t('recColKind')),
+                  h('th', null, t('recColFile')),
+                  h('th', null, t('recColStatus')),
+                ),
+              ),
+              h('tbody', null,
+                ['unet', 'clip', 'vae'].map((kind) => {
+                  const rec = recommended[kind]
+                  if (!rec) return null
+                  const installed = (models[kind] ?? []).includes(rec.file)
+                  return h('tr', {
+                    key: kind,
+                    title: `${rec.label}\n放到 ${rec.dir}\n${rec.note}`,
+                  },
+                  h('td', { className: 'qwd-recommend-kind' }, t(kind)),
+                  h('td', { className: 'qwd-recommend-file' }, rec.file),
+                  h('td', null, h('span', {
+                    className: `qwd-recommend-tag${installed ? ' qwd-tag-ok' : ' qwd-tag-miss'}`,
+                  }, installed ? t('recInstalled') : t('recMissing'))),
+                  )
+                }),
+              ),
+            ),
+            h('p', { className: 'qwd-hint', style: { margin: '8px 0 0' } }, t('recHint')),
+          )
+          : null,
+          h(ModelField, {
+            label: t('unet'),
+            hint: t('unetHint'),
+            value: draft.unet ?? '',
+            options: models.unet,
+            disabled,
+            fallbackHint: t('modelFallback'),
+            compatiblePattern: /^qwen_image|^qwen3vl/iu,
+            t,
+            onChange: (v) => { switchMainModel('unet', v, 'qwen')},
+          }),
+          h(ModelField, {
+            label: t('clip'),
+            hint: t('clipHint'),
+            value: draft.clip ?? '',
+            options: models.clip,
+            disabled,
+            fallbackHint: t('modelFallback'),
+            compatiblePattern: /^qwen_image|^qwen3vl/iu,
+            t,
+            onChange: (v) => { patch('clip', v)},
+          }),
+          h(ModelField, {
+            label: t('vae'),
+            hint: t('vaeHint'),
+            value: draft.vae ?? '',
+            options: models.vae,
+            disabled,
+            fallbackHint: t('modelFallback'),
+            compatiblePattern: /^qwen_image|^qwen3vl/iu,
+            t,
+            onChange: (v) => { patch('vae', v)},
+          }),
+        // Qwen 的默认提示词
+        h(Field, {
+          label: t('positivePrompt'), hint: t('positivePromptHint'), type: 'textarea',
+          value: draft.qwenPositive ?? '', disabled,
+          onChange: (v) => patch('qwenPositive', v),
+        }),
+        h(Field, {
+          label: t('negativePrompt'), hint: t('negativePromptHint'), type: 'textarea',
+          value: draft.qwenNegative ?? '', disabled,
+          onChange: (v) => patch('qwenNegative', v),
+        }),
+
+        // Qwen-Image 自己的采样参数（和 SDXL 分开存，切换架构互不影响）
+        h(Field, {
+          label: t('steps'),
+          hint: stepsHintText,
+          type: 'number', narrow: true,
+          value: draft.qwenSteps ?? 25, disabled,
+          warn: qwenStepsWarn,
+          warnText: qwenStepsWarnText || undefined,
+          onChange: (v) => patch('qwenSteps', v),
+        }),
+        h(Field, {
+          label: t('cfg'), hint: t('cfgHint'), type: 'number', narrow: true, step: '0.1',
+          value: draft.qwenCfg ?? 2.5, disabled,
+          warn: qwenCfgWarn,
+          warnText: qwenCfgWarnText || undefined,
+          onChange: (v) => patch('qwenCfg', v),
+        }),
+        h(Field, {
+          label: t('editDenoise'), hint: t('editDenoiseHint'), type: 'number', narrow: true, step: '0.1', min: '0', max: '1',
+          value: draft.qwenEditDenoise ?? 1, disabled,
+          onChange: (v) => patch('qwenEditDenoise', v),
+        }),
+        h(Field, {
+          label: t('maxRefImages'), hint: refLimitHintText, type: 'number', narrow: true,
+          value: draft.maxRefImages ?? 2, invalid: refLimitTooHigh, disabled,
+          onChange: (v) => patch('maxRefImages', v),
+        }),
 
         ),
+
 
         h(Fold, {
           title: t('foldSdxl'), sub: t('foldSdxlHint'),
@@ -2328,135 +2484,6 @@ window.__ModuleLoader__.load({
         ),
 
         h(Fold, {
-          title: t('foldQwen'), sub: t('foldQwenHint'),
-          open: openFolds.qwen === true, onToggle: () => toggleFold('qwen'), dirty: panelDirty('qwen'),
-          warn: qwenPanelWarn,
-        },
-        modelsStale
-          ? h('p', { className: 'qwd-hint', style: { margin: '0 0 8px' } }, t('modelStale'))
-          : null,
-        h('div', { className: 'qwd-group-head' },
-          h('button', {
-            type: 'button', className: 'qwd-mini', disabled: disabled || refreshingModels,
-            onClick: async () => {
-              setRefreshingModels(true)
-              try { await refreshModels() } finally { setRefreshingModels(false) }
-            },
-          }, refreshingModels ? t('reloading') : t('reload')),
-        ),
-        h('p', { className: 'qwd-hint', style: { margin: '0 0 10px' } }, t('qwenNote')),
-
-        // 新用户不知道该装什么模型：列出实测可用的一套，标出本机装了哪些
-        recommended
-          ? h('div', { className: 'qwd-recommend' },
-            h('div', { className: 'qwd-recommend-head' },
-              h('span', null, t('recTitle')),
-            ),
-            h('table', { className: 'qwd-recommend-table' },
-              h('thead', null,
-                h('tr', null,
-                  h('th', null, t('recColKind')),
-                  h('th', null, t('recColFile')),
-                  h('th', null, t('recColStatus')),
-                ),
-              ),
-              h('tbody', null,
-                ['unet', 'clip', 'vae'].map((kind) => {
-                  const rec = recommended[kind]
-                  if (!rec) return null
-                  const installed = (models[kind] ?? []).includes(rec.file)
-                  return h('tr', {
-                    key: kind,
-                    title: `${rec.label}\n放到 ${rec.dir}\n${rec.note}`,
-                  },
-                  h('td', { className: 'qwd-recommend-kind' }, t(kind)),
-                  h('td', { className: 'qwd-recommend-file' }, rec.file),
-                  h('td', null, h('span', {
-                    className: `qwd-recommend-tag${installed ? ' qwd-tag-ok' : ' qwd-tag-miss'}`,
-                  }, installed ? t('recInstalled') : t('recMissing'))),
-                  )
-                }),
-              ),
-            ),
-            h('p', { className: 'qwd-hint', style: { margin: '8px 0 0' } }, t('recHint')),
-          )
-          : null,
-          h(ModelField, {
-            label: t('unet'),
-            hint: t('unetHint'),
-            value: draft.unet ?? '',
-            options: models.unet,
-            disabled,
-            fallbackHint: t('modelFallback'),
-            compatiblePattern: /^qwen_image|^qwen3vl/iu,
-            t,
-            onChange: (v) => { switchMainModel('unet', v, 'qwen')},
-          }),
-          h(ModelField, {
-            label: t('clip'),
-            hint: t('clipHint'),
-            value: draft.clip ?? '',
-            options: models.clip,
-            disabled,
-            fallbackHint: t('modelFallback'),
-            compatiblePattern: /^qwen_image|^qwen3vl/iu,
-            t,
-            onChange: (v) => { patch('clip', v)},
-          }),
-          h(ModelField, {
-            label: t('vae'),
-            hint: t('vaeHint'),
-            value: draft.vae ?? '',
-            options: models.vae,
-            disabled,
-            fallbackHint: t('modelFallback'),
-            compatiblePattern: /^qwen_image|^qwen3vl/iu,
-            t,
-            onChange: (v) => { patch('vae', v)},
-          }),
-        // Qwen 的默认提示词
-        h(Field, {
-          label: t('positivePrompt'), hint: t('positivePromptHint'), type: 'textarea',
-          value: draft.qwenPositive ?? '', disabled,
-          onChange: (v) => patch('qwenPositive', v),
-        }),
-        h(Field, {
-          label: t('negativePrompt'), hint: t('negativePromptHint'), type: 'textarea',
-          value: draft.qwenNegative ?? '', disabled,
-          onChange: (v) => patch('qwenNegative', v),
-        }),
-
-        // Qwen-Image 自己的采样参数（和 SDXL 分开存，切换架构互不影响）
-        h(Field, {
-          label: t('steps'),
-          hint: stepsHintText,
-          type: 'number', narrow: true,
-          value: draft.qwenSteps ?? 25, disabled,
-          warn: qwenStepsWarn,
-          warnText: qwenStepsWarnText || undefined,
-          onChange: (v) => patch('qwenSteps', v),
-        }),
-        h(Field, {
-          label: t('cfg'), hint: t('cfgHint'), type: 'number', narrow: true, step: '0.1',
-          value: draft.qwenCfg ?? 2.5, disabled,
-          warn: qwenCfgWarn,
-          warnText: qwenCfgWarnText || undefined,
-          onChange: (v) => patch('qwenCfg', v),
-        }),
-        h(Field, {
-          label: t('editDenoise'), hint: t('editDenoiseHint'), type: 'number', narrow: true, step: '0.1', min: '0', max: '1',
-          value: draft.qwenEditDenoise ?? 1, disabled,
-          onChange: (v) => patch('qwenEditDenoise', v),
-        }),
-        h(Field, {
-          label: t('maxRefImages'), hint: refLimitHintText, type: 'number', narrow: true,
-          value: draft.maxRefImages ?? 2, invalid: refLimitTooHigh, disabled,
-          onChange: (v) => patch('maxRefImages', v),
-        }),
-
-        ),
-
-        h(Fold, {
           title: t('foldZImage'), sub: t('foldZImageHint'),
           open: openFolds.zimage === true, onToggle: () => toggleFold('zimage'), dirty: panelDirty('zimage'),
           warn: zPanelWarn,
@@ -2580,16 +2607,6 @@ window.__ModuleLoader__.load({
 
         ),
 
-        h(Fold, {
-          title: t('foldAppearance'), sub: t('foldAppearanceHint'),
-          open: openFolds.appearance === true, onToggle: () => toggleFold('appearance'), dirty: panelDirty('appearance'),
-        },
-        h(Switch, {
-          label: t('showStatusSeat'), hint: t('showStatusSeatHint'),
-          checked: draft.showStatusSeat !== false, disabled,
-          onChange: (v) => { patch('showStatusSeat', v)},
-        }),
-        ),
 
         // 全局保存：所有字段先改 draft，点这里才真正写盘
         h('div', { className: 'qwd-savebar' },
@@ -2652,11 +2669,10 @@ window.__ModuleLoader__.load({
     /* 每个折叠面板负责的字段：用于判断「这一栏有没有未保存改动」 */
 const PANEL_FIELDS = {
   basic: ['autoStart'],
-  params: ['arch', 'size', 'outputDir', 'autoRetry', 'selfCheck', 'selfCheckProvider', 'selfCheckModel'],
+  params: ['arch', 'size', 'outputDir', 'autoRetry', 'selfCheck', 'selfCheckProvider', 'selfCheckModel', 'showStatusSeat'],
   qwen: ['unet', 'clip', 'vae', 'qwenPositive', 'qwenNegative', 'qwenSteps', 'qwenCfg', 'qwenEditDenoise', 'maxRefImages'],
   sdxl: ['checkpoint', 'sdxlPositive', 'sdxlNegative', 'sdxlSteps', 'sdxlCfg', 'sdxlEditDenoise', 'sdxlLoras'],
   zimage: ['zImageUnet', 'zImageClip', 'zImageVae', 'zImagePositive', 'zImageNegative', 'zImageSteps', 'zImageCfg', 'zImageEditDenoise'],
-  appearance: ['showStatusSeat'],
 }
 
 const SEAT_STYLE = `
@@ -2808,6 +2824,19 @@ const SEAT_STYLE = `
      */
     const seatCache = { state: 'unknown', meta: null, enabled: true }
 
+  /**
+   * 设置页改了「对话框状态胶囊」之后，让已经挂载的胶囊立即跟着变。
+   *
+   * 没有这条通道时，胶囊只在挂载时读一次配置，改完必须重启 DSH 才生效。
+   * 用 window 上的自定义事件做进程内广播：设置页 save 成功后派发，
+   * 胶囊监听后直接改 state，不用再往返一次 /config。
+   */
+  const SEAT_TOGGLE_EVENT = 'easy-paint:seat-toggle'
+  function broadcastSeatEnabled(on) {
+    seatCache.enabled = on
+    try { window.dispatchEvent(new CustomEvent(SEAT_TOGGLE_EVENT, { detail: { on } })) } catch { /* 老浏览器忽略 */ }
+  }
+
     function useComfyControl() {
       const [state, setState] = React.useState(seatCache.state)
       const [meta, setMeta] = React.useState(() => seatCache.meta ?? {
@@ -2948,6 +2977,7 @@ const SEAT_STYLE = `
       // 是否显示状态胶囊由「外观设置 → 对话框显示 ComfyUI 状态」决定
       const [seatEnabled, setSeatEnabled] = React.useState(seatCache.enabled)
 
+      // 挂载时读一次配置（拿到 DSH 里已存的真实值）
       React.useEffect(() => {
         let alive = true
         fetch(API_CONFIG, { cache: 'no-store' })
@@ -2961,6 +2991,16 @@ const SEAT_STYLE = `
           })
           .catch(() => {})
         return () => { alive = false }
+      }, [])
+
+      // 设置页保存后立刻生效，不用重启 DSH
+      React.useEffect(() => {
+        const onChange = (event) => {
+          const on = event?.detail?.on
+          if (typeof on === 'boolean') setSeatEnabled(on)
+        }
+        window.addEventListener(SEAT_TOGGLE_EVENT, onChange)
+        return () => window.removeEventListener(SEAT_TOGGLE_EVENT, onChange)
       }, [])
 
       // 卸载时清掉确认计时器，避免对已移除的组件 setState
