@@ -17,6 +17,11 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const NS = 'settings.easyPaint'
 
+    /** 侧栏面板的 id，侧栏入口和主区域共用这一个值 */
+    const PANEL_ID = 'dsh-easy-paint'
+    /** 侧栏排序：排在「画图」后面一点，不跟它抢位置 */
+    const PANEL_ORDER = 40
+
     /** 前端没有 node:path，拼 Windows 路径用这个 */
     function joinLike(dir, name) {
       const base = String(dir ?? '').replace(/[\\/]+$/u, '')
@@ -33,9 +38,12 @@ window.__ModuleLoader__.load({
     const API_DETECT = 'api/easy-paint/detect'
     const API_BROWSE = 'api/easy-paint/browse'
     const API_DRAW = 'api/easy-paint/draw'
+  const API_UPLOAD_IMAGE = 'api/easy-paint/upload-image'
     const API_IMAGE = 'api/easy-paint/image'
     const API_OPEN_OUTPUT = 'api/easy-paint/open-output'
     const API_REVEAL = 'api/easy-paint/reveal'
+  const API_BROWSE_WORKFLOWS = 'api/easy-paint/browse-workflows'
+  const API_READ_WORKFLOW = 'api/easy-paint/read-workflow'
 
     const zh = {
       title: 'Easy Paint',
@@ -47,6 +55,40 @@ window.__ModuleLoader__.load({
       archHint: '决定用哪套 ComfyUI 工作流。换架构后要重新选模型，采样参数默认值也不同。',
       archQwen: 'Qwen-Image',
       archSdxl: 'SDXL',
+    archCustom: '自定义工作流',
+    customFold: '自定义工作流',
+    customFoldHint: '选一个 ComfyUI 导出的工作流文件，插件自动识别提示词、采样参数、画幅',
+    customPickFile: '选择工作流文件',
+    customNoFile: '还没选工作流文件',
+    customFilePicked: '已选：{file}',
+    customClear: '清除',
+    customChangeFile: '换一个…',
+    customCapPrompt: '提示词',
+    customCapNegative: '负向词',
+    customCapSize: '画幅',
+    customCapImage: '参考图',
+    customCapImage2: '第二张参考图',
+    customCapLora: 'LoRA',
+    wfPickerTitle: '选择工作流文件',
+    wfPickerEmpty: '这个目录里没有 .json 工作流。去 ComfyUI 里用「Save (API Format)」存一个，或者往上退一级找。',
+    wfPickerBadTag: '不可用',
+    wfPickerRichTag: '带参考图',
+    wfPickerChecking: '识别中…',
+    wfPickerReady: '这个工作流可以用。',
+    wfPickerConfirm: '用这个工作流',
+    wfPickerUsing: '应用中…',
+    customPositive: '默认正面提示词',
+    customPositiveHint: '拼在提示词前面',
+    customNegative: '默认负面提示词',
+    customNegativeHint: '工作流有负向词槽位时才会生效',
+    customSteps: '采样步数',
+    customStepsHint: '留空 = 用工作流里存的值',
+    customCfg: '提示词引导 CFG',
+    customCfgHint: '留空 = 用工作流里存的值',
+    customDenoise: '图生图重绘强度',
+    customDenoiseHint: '只在带参考图时生效；留空 = 用工作流里存的值',
+    customLora: 'LoRA',
+    customLoraHint: '工作流里有 LoraLoader 节点才能注入',
       checkpoint: 'Checkpoint',
       checkpointHint: 'models/checkpoints 里的单文件模型',
       sdxlEditNote: 'SDXL 的图生图是标准重绘：只能「照着这张图再画一张」，不理解「把背景换成海边」这类指令。如果想要指令式编辑，请用 Qwen-Image 架构。',
@@ -84,11 +126,16 @@ window.__ModuleLoader__.load({
       quickPromptPlaceholder: '写要画的内容，Ctrl+Enter 直接出图',
       quickRefsLabel: '参考图路径（可选）',
       quickRefsPlaceholder: '每行一个本地图片的绝对路径，上限按显存自动判断',
+    quickRefsDrop: '把参考图拖到这里，或点击选择文件',
+    quickRefsDropActive: '松手即可添加',
+    quickRefsUploading: '正在上传…',
+    quickRefsRemove: '移除',
+    quickRefsBadType: '只能拖图片文件（png / jpg / webp / bmp / gif）',
       quickDrawBtn: '出图',
       quickDrawing: '出图中…',
       quickEmptyPrompt: '先写提示词再出图',
       quickResultTitle: '出好了',
-      openOutputDir: '打开',
+      openOutputDir: '浏览',
       connectComfy: '选择 ComfyUI 路径',
       pickerTitle: '选择 ComfyUI 安装目录',
       pickerRoot: '此电脑',
@@ -134,6 +181,8 @@ window.__ModuleLoader__.load({
       showStatusSeatHint: '关闭后输入框右侧不再显示状态胶囊；仍可用本页顶部控制条启动/终止 ComfyUI。保存后立即生效。',
       maxRefImages: '参考图上限',
       maxRefImagesHint: '一次图生图最多用几张参考图。',
+    refMaxSide: '参考图最大边',
+    refMaxSideHint: '超过这个尺寸的参考图会等比缩小再画，能明显缩短图生图时间。填 0 = 不缩放。',
       maxRefImagesHintAuto: '硬件推荐 {n} 张（按 {vram} MB 显存自动推算）。',
       maxRefImagesOver: '⚠ 超出硬件能力上限：本机只能安全处理 {n} 张，填再多也会被压回 {n} 张；硬上更会撑爆显存卡死任务。',
       cfg: '提示词引导 CFG',
@@ -146,6 +195,7 @@ window.__ModuleLoader__.load({
       sdxlPositiveHint: 'SDXL 系模型常用 masterpiece, best quality 这类质量词。留空则只用你自己的描述。',
       sdxlNegativeHint: '出图时作为 negative 送进去，用来压制不想要的东西。',
       loraSlotEmpty: '（空）',
+    loraStrength: 'LoRA 权重',
       loraLoaded: '已装载',
       loraIncompatible: '不兼容，LoRA 未生效',
       loraCross: '跨系 LoRA，效果可能不佳',
@@ -229,6 +279,40 @@ window.__ModuleLoader__.load({
       archHint: 'Decides which ComfyUI workflow is used. Switching architecture means re-picking models; sampling defaults differ too.',
       archQwen: 'Qwen-Image',
       archSdxl: 'SDXL',
+      archCustom: 'Custom workflow',
+      customFold: 'Custom workflow',
+      customFoldHint: 'Pick a workflow file exported from ComfyUI; the prompt, sampler and size inputs are detected automatically',
+      customPickFile: 'Choose workflow file',
+      customNoFile: 'No workflow file selected',
+      customFilePicked: 'Selected: {file}',
+      customClear: 'Clear',
+      customChangeFile: 'Change…',
+      customCapPrompt: 'prompt',
+      customCapNegative: 'negative',
+      customCapSize: 'size',
+      customCapImage: 'image',
+      customCapImage2: 'second image',
+      customCapLora: 'LoRA',
+      wfPickerTitle: 'Choose a workflow file',
+      wfPickerEmpty: 'No .json workflows here. Save one in ComfyUI with "Save (API Format)", or go up a level.',
+      wfPickerBadTag: 'unusable',
+      wfPickerRichTag: 'rich',
+      wfPickerChecking: 'Checking…',
+      wfPickerReady: 'This workflow can be used.',
+      wfPickerConfirm: 'Use this workflow',
+      wfPickerUsing: 'Applying…',
+      customPositive: 'Default positive prompt',
+      customPositiveHint: 'Prepended to the prompt',
+      customNegative: 'Default negative prompt',
+      customNegativeHint: 'Only applies when the workflow exposes a negative slot',
+      customSteps: 'Steps',
+      customStepsHint: 'Empty = keep the value stored in the workflow',
+      customCfg: 'CFG',
+      customCfgHint: 'Empty = keep the value stored in the workflow',
+      customDenoise: 'Img2img denoise',
+      customDenoiseHint: 'Only used when a reference image is supplied; empty = keep the stored value',
+      customLora: 'LoRA',
+      customLoraHint: 'Only injectable when the workflow has a LoraLoader node',
       checkpoint: 'Checkpoint',
       checkpointHint: 'Single-file model in models/checkpoints',
       sdxlEditNote: 'SDXL image-to-image is plain repaint: it can only "paint another picture like this one", it does not understand instructions like "change the background to a beach". Use the Qwen-Image architecture for instruction-based editing.',
@@ -266,11 +350,16 @@ window.__ModuleLoader__.load({
       quickPromptPlaceholder: 'Describe the image; Ctrl+Enter renders it',
       quickRefsLabel: 'Reference image paths (optional)',
       quickRefsPlaceholder: 'One absolute path per line; the cap follows your VRAM',
+    quickRefsDrop: 'Drop reference images here, or click to choose files',
+    quickRefsDropActive: 'Release to add',
+    quickRefsUploading: 'Uploading…',
+    quickRefsRemove: 'Remove',
+    quickRefsBadType: 'Images only (png / jpg / webp / bmp / gif)',
       quickDrawBtn: 'Render',
       quickDrawing: 'Rendering…',
       quickEmptyPrompt: 'Write a prompt first',
       quickResultTitle: 'Done',
-      openOutputDir: 'Open',
+      openOutputDir: 'Browse',
       connectComfy: 'Choose ComfyUI folder',
       pickerTitle: 'Choose the ComfyUI folder',
       pickerRoot: 'This PC',
@@ -316,6 +405,8 @@ window.__ModuleLoader__.load({
       showStatusSeatHint: 'When off, the chip next to the composer is hidden; the control bar at the top of this page still starts/stops ComfyUI. Takes effect as soon as you save.',
       maxRefImages: 'Reference cap',
       maxRefImagesHint: 'Maximum reference images per img2img call.',
+    refMaxSide: 'Max reference side',
+    refMaxSideHint: 'Larger reference images are scaled down proportionally before drawing, which noticeably shortens img2img time. 0 = no scaling.',
       maxRefImagesHintAuto: 'Hardware recommends {n} (auto from {vram} MB VRAM).',
       maxRefImagesOver: '⚠ Above hardware limit: only {n} can be handled safely; higher values are clamped to {n} and risk VRAM exhaustion.',
       cfg: 'Prompt guidance CFG',
@@ -328,6 +419,7 @@ window.__ModuleLoader__.load({
       sdxlPositiveHint: 'SDXL-family models often use quality words like masterpiece, best quality. Leave empty to use only your description.',
       sdxlNegativeHint: 'Sent as the negative prompt to suppress what you do not want.',
       loraSlotEmpty: '(empty)',
+    loraStrength: 'LoRA weight',
       loraLoaded: 'Loaded',
       loraIncompatible: 'Incompatible, LoRA not applied',
       loraCross: 'Cross-base LoRA, may look worse',
@@ -403,10 +495,139 @@ window.__ModuleLoader__.load({
     }
 
     const STYLE = `
+/* 侧栏主区域的面板：撑满、自己滚动、左右留出和宿主一致的边距 */
+.qwd-panel {
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+  padding: 20px 24px 40px;
+  /* 始终预留滚动条槽位。
+     展开折叠面板 → 内容变高 → 滚动条出现 → 可用宽度少十几像素 →
+     两栏和所有控件一起缩一下，看起来像界面突然变窄。
+     stable 让槽位常在，有没有滚动条内容宽度都一样。 */
+  scrollbar-gutter: stable;
+}
+/* 两栏：左栏设置（宽）、右栏快速出图卡片（窄）。
+   用 flex，左栏是一个独立的纵向容器 —— 状态条、折叠面板、保存栏
+   都留在左栏里，不会横跨到右栏去。 */
+.qwd-panel-inner { max-width: 1180px; }
+.qwd-panel .qwd-root {
+  max-width: none;
+  padding-bottom: 0;
+}
+/* qwd-cols 只有一个子元素（col-main），横向排布交给里面的 .qwd-row，
+   这里不需要 flex，避免把子元素拉成整宽。 */
+.qwd-cols { display: block; }
+
+/* 关键：col-main 自己就是两列 grid。
+ * 状态条(qwd-conn)、保存栏(qwd-savebar) 只放在第 1 列 —— 也就是左栏宽度，
+ * 不再横跨整页。右栏卡片放在第 2 列，和折叠面板同一行、自动等高。
+ *
+ * qwd-row 用 display: contents 让它「消失」：它的两个子元素
+ * （fold-stack / col-side）直接成为 col-main 的 grid 子项参与分行，
+ * 这样不用改动 DOM 层级。
+ */
+.qwd-cols > .qwd-col-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 32%, 380px);
+  column-gap: 20px;
+  align-items: start;
+  min-width: 0;
+}
+/* 状态条：第 1 行，只在左列 */
+.qwd-cols > .qwd-col-main > .qwd-conn { grid-column: 1; grid-row: 1; }
+/* row 只是分组容器，不产生盒子 */
+.qwd-cols > .qwd-col-main > .qwd-row { display: contents; }
+/* 折叠面板栈：第 2 行左列 */
+.qwd-cols > .qwd-col-main > .qwd-row > .qwd-fold-stack {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+}
+/* 右栏卡片：第 2 列，从状态条那行开始一直跨到折叠面板结束。
+   这样右上角不会空出一块，卡片也更高、提示词框能放得下更多字。 */
+.qwd-cols > .qwd-col-main > .qwd-row > .qwd-col-side {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  /* 关键：父级是 align-items: start，所有 grid 项默认不拉伸。
+     不写 stretch 的话，grid-row: 1/3 只是「占位」跨两行，
+     实际高度还是按内容算，卡片根本撑不开。 */
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.qwd-cols > .qwd-col-main > .qwd-row > .qwd-col-side > .qwd-side-card {
+  flex: 1 1 auto;
+  height: 100%;
+}
+/* 保存栏：第 3 行，只在左列 */
+.qwd-cols > .qwd-col-main > .qwd-savebar { grid-column: 1; grid-row: 3; }
+/* 「已保存」这类状态提示：也只在左列，否则会被 grid 自动放到右栏去 */
+.qwd-cols > .qwd-col-main > .qwd-status { grid-column: 1; grid-row: 4; }
+/* 折叠面板栈：只是纵向堆叠，面板间距沿用 .qwd-fold 自己的 margin */
+/* 左栏「五个折叠面板」+ 右栏快速出图卡片：同一行，stretch 自动等高。
+   右栏高度 = 五个面板 + 它们之间的间隔，全是浏览器自己算的，不用写死像素。 */
+.qwd-fold-stack { display: flex; flex-direction: column; min-width: 0; }
+/* 最后一个面板不要底部外边距。
+   右栏跨「状态条 + 面板」两行，行高由这两行的实际尺寸决定；
+   最后一个面板的 10px 下边距会被算进行高，导致右栏比左栏底边多出 10px。
+   去掉它，右栏底边才和「自定义工作流」对齐（保存栏自己有 24px 上边距）。 */
+.qwd-fold-stack > .qwd-fold:last-child { margin-bottom: 0; }
+
+/* 右栏整块做成一张卡片，和左边折叠面板同一套外观
+   （同样的圆角、底色、描边），这样两栏看起来是一个界面的两个部分，
+   而不是右边凭空浮着一块内容。 */
+/* 卡片高度不写死：它和 .qwd-fold-stack 是 .qwd-row 的兄弟，
+   stretch 让两者自动等高，也就是「五个折叠面板 + 它们之间的间隔」的高度。 */
+.qwd-side-card {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(128, 128, 128, .06);
+  border: 1px solid rgba(128, 128, 128, .16);
+}
+/* 卡片头部：字号 / 字重 / 颜色对齐左边的 .qwd-fold-title */
+.qwd-side-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(128, 128, 128, .12);
+}
+.qwd-side-title { font-size: 14px; font-weight: 600; color: var(--dsw-alias-text-primary, #ededed); }
+/* 卡片内容区：和头部留出间距，各项之间保持 .qwd-quick 自己的 10px */
+.qwd-side-body {
+  padding: 14px;
+  /* 卡片高度固定（= 左侧折叠面板收起总高）。这里不滚动，
+     剩余高度交给里面的提示词框吃掉，所以永远不会出现滚动条。 */
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 卡片不再 sticky：它现在要拉满和左栏等高，自身已经覆盖整列，
+   再粘住反而会和 height:100% 打架（sticky 元素的高度按内容走）。 */
+/* 主区域不够宽时摞成一列，快速出图跑到设置下面 */
+@media (max-width: 1080px) {
+  .qwd-cols > .qwd-col-main { grid-template-columns: minmax(0, 1fr); }
+  .qwd-cols > .qwd-col-main > .qwd-conn { grid-row: 1; }
+  .qwd-cols > .qwd-col-main > .qwd-row > .qwd-fold-stack { grid-row: 2; }
+  .qwd-cols > .qwd-col-main > .qwd-row > .qwd-col-side { grid-column: 1; grid-row: 3; margin-top: 16px; }
+  .qwd-cols > .qwd-col-main > .qwd-savebar { grid-row: 4; }
+}
+/* 窄屏收紧边距，避免内容贴边 */
+@media (max-width: 720px) {
+  .qwd-panel { padding: 16px 14px 32px; }
+}
 .qwd-root { max-width: 660px; padding: 2px 0 32px; }
-/* 设置面板的选项列是滚动容器（DSH 的 .options，类名被 CSS Module 哈希过）。
-   展开/收起折叠面板时内容高度变化 → 滚动条出现/消失 → 该列宽度抖动约 15px。
-   这里只对「包含本插件设置页」的滚动容器预留滚动条槽位，消除跳动。 */
+/* 侧栏面板里这条要失效：整页在侧栏，不该再按设置页卡片限宽（.qwd-panel .qwd-root 已覆盖） */
+/* 设置页的选项列是滚动容器（DSH 的 .options，类名被 CSS Module 哈希过）。
+   入口搬到侧栏后，真正滚动的是上面的 .qwd-panel（已单独处理）；
+   这条留着，万一以后又放回设置页也不会抖动。 */
 [class*="options"]:has(.qwd-root) { scrollbar-gutter: stable; }
 /* 恢复默认：红框红字；长按时红色从左侧慢慢填满 */
 .qwd-reset-btn {
@@ -451,9 +672,6 @@ window.__ModuleLoader__.load({
 .qwd-lora-tone-idle { color: var(--dsw-alias-text-secondary, #8b8f96); }
 .qwd-lora-tone-warn { color: #e0b054; }
 .qwd-lora-tone-bad { color: #e05a50; }
-.qwd-lora-note-ok { color: var(--dsw-alias-accent-primary, #6ba4ff); font-weight: 500; }
-.qwd-lora-note-warn { color: #e0b054; font-weight: 500; }
-.qwd-lora-note-bad { color: #e05a50; font-weight: 500; }
 .qwd-lora-controls {
   display: flex; align-items: center; gap: 8px;
   flex: 0 0 auto;
@@ -612,6 +830,13 @@ window.__ModuleLoader__.load({
 .qwd-dir-comfy .qwd-dir-icon { color: #4ea36b; }
 .qwd-dir-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qwd-dir-comfy .qwd-dir-name { color: #4ea36b; font-weight: 500; }
+/* 选工作流弹窗里的 .json 行：比目录稍亮一点，让人一眼看出它可以点 */
+.qwd-wf-file .qwd-dir-icon { color: #6aa8ff; }
+.qwd-wf-file .qwd-dir-name { font-weight: 500; }
+/* 不能用的文件：整行压暗，图标变成警示 */
+.qwd-wf-bad { opacity: .5; }
+.qwd-wf-bad .qwd-dir-icon { color: #e08a5a; }
+.qwd-wf-bad .qwd-dir-name { text-decoration: line-through; }
 .qwd-dir-tag {
   flex: none;
   padding: 1px 6px;
@@ -700,9 +925,70 @@ window.__ModuleLoader__.load({
   color: #8bbcff;
 }
 /* 快速出图：提示词 + 参考图 + 出图按钮 + 结果缩略图（本面板不显示进度） */
-.qwd-quick { display: flex; flex-direction: column; gap: 10px; }
-.qwd-quick-prompt,
-.qwd-quick-refs {
+.qwd-quick { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; }
+/* 参考图拖放区：虚线框，拖进来时整块高亮 */
+.qwd-drop {
+  /* 拖放区用 flex 列 + 居中对齐。
+     只靠 text-align: center 不够稳：标题和按钮是两个独立块，
+     按钮那层有自己的 flex 布局，两者的居中基准对不齐。 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 18px 14px;
+  border-radius: 8px;
+  border: 1.5px dashed rgba(128, 128, 128, .38);
+  background: rgba(128, 128, 128, .05);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
+}
+.qwd-drop:hover { border-color: rgba(128, 128, 128, .6); background: rgba(128, 128, 128, .09); }
+/* 拖拽悬停：整个框变成蓝色高亮，明确「松手就加」 */
+.qwd-drop-on {
+  border-color: var(--dsw-alias-accent-primary, #6ba4ff);
+  background: rgba(107, 164, 255, .12);
+  color: var(--dsw-alias-accent-primary, #6ba4ff);
+}
+.qwd-drop-off { opacity: .55; cursor: default; }
+.qwd-drop-title { font-size: 12px; line-height: 1.6; }
+/* 卡片高度固定时，把剩余高度一路传给提示词框：
+   .qwd-side-body (flex 列) → .qwd-quick (flex 列) → 含提示词的那一列 → textarea
+   每一层都要能伸缩，否则中间某层按内容高度卡住，剩下的空间就浪费掉了。 */
+.qwd-side-body > .qwd-quick { flex: 1 1 auto; min-height: 0; }
+.qwd-quick > .qwd-field-column:has(.qwd-quick-prompt) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 已添加的参考图：一行一个，文件名 + 移除按钮 */
+.qwd-ref-list { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.qwd-ref-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 8px; border-radius: 6px;
+  background: rgba(128, 128, 128, .08);
+  font-size: 11.5px;
+}
+.qwd-ref-name {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--dsw-alias-text-secondary, #8b8f96);
+}
+.qwd-ref-del {
+  flex: none; width: 18px; height: 18px; padding: 0;
+  border: none; border-radius: 4px; background: transparent;
+  color: var(--dsw-alias-text-secondary, #8b8f96);
+  font-size: 14px; line-height: 1; cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.qwd-ref-del:hover:not(:disabled) { background: rgba(224, 90, 80, .18); color: #e05a50; }
+.qwd-ref-del:disabled { opacity: .4; cursor: default; }
+
+.qwd-quick-prompt {
   width: 100%;
   box-sizing: border-box;
   /* 标签和输入框直接相邻，没有 .qwd-field 的 gap 撑开，靠这里留出间距 */
@@ -715,20 +1001,25 @@ window.__ModuleLoader__.load({
   font: inherit;
   font-size: 13px;
   line-height: 1.6;
-  resize: vertical;
+  resize: none;
+  /* 高度不写死：卡片高度固定后，提示词框吃满所在列剩下的空间，
+     写得再多也不会把卡片顶出滚动条。min-height 保证再挤也有几行可用。 */
+  flex: 1 1 auto;
+  min-height: 88px;
 }
-.qwd-quick-prompt:focus,
-.qwd-quick-refs:focus {
+.qwd-quick-prompt:focus {
   outline: none;
   border-color: var(--dsw-alias-accent-primary, #6ba4ff);
 }
-.qwd-quick-prompt:disabled,
-.qwd-quick-refs:disabled { opacity: .6; }
+.qwd-quick-prompt:disabled { opacity: .6; }
 .qwd-quick-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
+  /* 卡片被拉到和左栏等高后，多出来的空间留在这里：
+     让「出图」按钮停在卡片底部，而不是中间留一大片空白。 */
+  margin-top: auto;
 }
 .qwd-quick-btn { min-width: 96px; flex: none; }
 .qwd-quick-error { font-size: 12px; line-height: 1.5; color: #e0867c; }
@@ -882,11 +1173,6 @@ window.__ModuleLoader__.load({
   font-size: 14px; font-weight: 600;
   color: var(--dsw-alias-text-primary, #ededed);
 }
-.qwd-bar-meta {
-  /* 和 .qwd-fold-sub 同字号，两栏行高一致 */
-  font-size: 12px; color: var(--dsw-alias-text-secondary, #8b8f96);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
 /* 胶囊推到最右，宽度不参与 meta 的伸缩 */
 .qwd-bar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
 .qwd-bar > .qwd-seat { flex: none; }
@@ -951,6 +1237,9 @@ window.__ModuleLoader__.load({
   border-bottom: 1px solid rgba(128, 128, 128, .12);
 }
 .qwd-field-column:last-child { border-bottom: none; }
+/* 面板里最后一项（或后方紧跟按钮、不是又一个字段的项）不该留下分隔线：
+   那根线下面没有东西，看着就像一条多余的横线。 */
+.qwd-field-column.qwd-no-line { border-bottom: none; }
 .qwd-field-column > .qwd-field { border-bottom: none; }
 .qwd-field-column > .qwd-field-note {
   margin: -8px 0 6px; padding-right: 8px;
@@ -1151,18 +1440,6 @@ window.__ModuleLoader__.load({
 }
 .qwd-input-btn:hover:not(:disabled) { background: rgba(128, 128, 128, .3); }
 .qwd-input-btn:disabled { opacity: .5; cursor: not-allowed; }
-/* 扫描候选列表 */
-.qwd-candidates { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
-.qwd-candidate {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  width: 100%; padding: 8px 10px; font: inherit; font-size: 12px; text-align: left;
-  color: var(--dsw-alias-text-primary, #ededed); cursor: pointer;
-  background: rgba(128, 128, 128, .08);
-  border: 1.5px solid rgba(128, 128, 128, .22); border-radius: 7px;
-}
-.qwd-candidate:hover { border-color: var(--dsw-alias-accent, #4a7bd0); }
-.qwd-candidate-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qwd-candidate-meta { flex: none; font-size: 11px; color: var(--dsw-alias-text-secondary, #8b8f96); }
 .qwd-switch {
   /* 圆角方形：7px 圆角（不是高度一半 11px），和状态胶囊同一种语言 */
   position: relative; flex: none; width: 38px; height: 22px; padding: 0;
@@ -1384,6 +1661,53 @@ window.__ModuleLoader__.load({
       params: false, advanced: false, zimage: false,
     }
 
+    /**
+     * 侧栏那一行的图标。
+     * 画的是一个调色盘：外圈 + 三个颜料点，和「画图」的相框图标不撞。
+     * 尺寸由宿主传进来，颜色用 currentColor 跟着主题走。
+     */
+    function EasyPaintIcon({ size }) {
+      return h('svg', {
+        'data-dsh-panel-entry': PANEL_ID,
+        viewBox: '0 0 16 16',
+        width: size,
+        height: size,
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: '1.3',
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': 'true',
+      }, [
+        h('path', { key: 'p', d: 'M8 2.2a5.8 5.8 0 1 0 0 11.6c.9 0 1.3-.6 1-1.4-.3-.8.2-1.5 1.1-1.5h1.4c1 0 1.6-.7 1.6-1.7A5.8 5.8 0 0 0 8 2.2Z' }),
+        h('circle', { key: 'a', cx: '5.7', cy: '6.1', r: '.85', fill: 'currentColor', stroke: 'none' }),
+        h('circle', { key: 'b', cx: '8.9', cy: '5.1', r: '.85', fill: 'currentColor', stroke: 'none' }),
+        h('circle', { key: 'c', cx: '4.6', cy: '9.3', r: '.85', fill: 'currentColor', stroke: 'none' }),
+      ])
+    }
+
+    /**
+     * 侧栏主区域的面板容器。
+     *
+     * 侧栏面板和设置页卡片是两种布局：设置页那边整页滚动、内容居中限宽；
+     * 这里要撑满主区域、自己滚动。所以外面套一层 qwd-panel，
+     * 里面直接复用 EasyPaintSettings —— 它自带样式表和全部逻辑，不用改。
+     */
+    /**
+     * 侧栏主区域的面板容器。
+     *
+     * 左边是设置（全局保存、六个折叠面板），右边单独一块「快速出图」，
+     * 两栏并排——出图时不用先展开折叠、也不会被下面的预警清单挤走。
+     * 主区域太窄（比如窗口压扁）时自动摞成一列，右边那块会跑到设置下面。
+     */
+    function EasyPaintPanel(props) {
+      const t = props.t
+      return h('div', { className: 'qwd-panel' },
+        h('div', { className: 'qwd-panel-inner' },
+          h(EasyPaintSettings, { t }),
+        ),
+      )
+    }
     function EasyPaintSettings(props) {
       const t = props.t
       const [config, setConfig] = React.useState(null)
@@ -1407,9 +1731,22 @@ window.__ModuleLoader__.load({
 
       const [hw, setHw] = React.useState({ hardware: null, refLimit: null })
       const [visionModels, setVisionModels] = React.useState([])
+    // 自定义工作流：目录里扫到的列表、加载中标记、错误信息
+
+    // 后端实际用的那个目录（跟随 ComfyUI 时会和输入框里的空值不同）
+    // 选工作流弹窗是否打开
+    const [pickerOpen, setPickerOpen] = React.useState(false)
+    // 已选的完整路径
+    const pickedWorkflowPath = String(draft.customWorkflowPath ?? '').trim()
+    // 已选文件的显示名（只取文件名）
+    const pickedWorkflowFile = React.useMemo(() => {
+      if (pickedWorkflowPath === '') return ''
+      const parts = pickedWorkflowPath.split(/[\\/]/)
+      return parts[parts.length - 1] || pickedWorkflowPath
+    }, [pickedWorkflowPath])
       const [loadingVision, setLoadingVision] = React.useState(false)
     // 「连接到 ComfyUI」打开的目录树是否显示
-    const [pickerOpen, setPickerOpen] = React.useState(false)
+    const [wfPickerOpen, setWfPickerOpen] = React.useState(false)
     // 每写一次 ComfyUI 路径就 +1，用来踢顶部状态栏立刻重探
     const [statusTick, setStatusTick] = React.useState(0)
     // ComfyUI 有没有任务在跑：出图中保存设置时，提示改动要等这一轮出完才生效
@@ -1421,6 +1758,7 @@ window.__ModuleLoader__.load({
       // 折叠面板：默认全部收起，进来先看目录，按需展开
       const [openFolds, setOpenFolds] = React.useState(() => ({ ...foldState }))
     const [openingOutput, setOpeningOutput] = React.useState(false)
+
     /**
      * 打开配置里的输出目录。
      *
@@ -2062,607 +2400,723 @@ window.__ModuleLoader__.load({
               : t('hwUnknown')),
         ),
 
-        h('div', { className: 'qwd-conn' },
-          // 左状态灯 + 中间说明 + 右侧操作按钮（离线=启动 / 在线=终止 / 生图中=禁用）
-          h(ComfyControlBar, { t, disabled, refreshKey: statusTick, onBusyChange: setComfyBusy, onPick: () => setPickerOpen(true) }),
-        ),
+        // 说明和机器参数整宽显示；下面是并排两栏：
+        // 左栏（ComfyUI 连接条 + 各设置面板）、右栏（快速出图）
 
-        h(Fold, {
-          title: t('foldParams'), sub: t('foldParamsHint'),
-          open: openFolds.params === true, onToggle: () => toggleFold('params'), dirty: panelDirty('params'),
-        },
-        h('div', { className: 'qwd-field' },
-          h('div', { className: 'qwd-field-text' },
-            h('div', { className: 'qwd-label' }, t('outputDir')),
-            h('div', { className: 'qwd-hint qwd-hint-one-line', title: t('outputDirHint') }, t('outputDirHint')),
+        h('div', { className: 'qwd-cols' },
+          h('div', { className: 'qwd-col-main' },
+          h('div', { className: 'qwd-conn' },
+            // 左状态灯 + 中间说明 + 右侧操作按钮（离线=启动 / 在线=终止 / 生图中=禁用）
+            h(ComfyControlBar, { t, disabled, refreshKey: statusTick, onBusyChange: setComfyBusy, onPick: () => setPickerOpen(true) }),
           ),
-          h('div', { className: 'qwd-input-embedded' },
-            // 留空 = 图片就留在 ComfyUI 的 output\Easy Paint\ 里；
-            // 填了路径 = 出图后把图挪过去，ComfyUI 里那份删掉（只留一份）。
-            h('input', {
-              className: 'qwd-input',
-              type: 'text',
-              placeholder: t('outputDirPlaceholder'),
-              title: outputDirShown,
-              value: draft.outputDir ?? '',
-              disabled,
-              onChange: (event) => patch('outputDir', event.target.value),
-            }),
-            h('button', {
-              type: 'button',
-              className: 'qwd-input-btn',
-              disabled: openingOutput,
-              onClick: () => { void openOutputDir() },
-            }, openingOutput ? '…' : t('openOutputDir')),
-          ),
-        ),
-        // 「连不上时自动启动」原来在 ComfyUI 设置里，路径全自动化后挪到这里
-        h(Switch, {
-          label: t('autoStart'), hint: t('autoStartHint'),
-          checked: draft.autoStart !== false, disabled,
-          onChange: (v) => { patch('autoStart', v) },
-        }),
-        h(SelectField, {
-          label: t('archLabel'),
-          hint: t('archHint'),
-          value: draft.arch ?? 'qwen-image',
-          options: [
-            { value: 'qwen-image', label: t('archQwen') },
-            { value: 'sdxl', label: t('archSdxl') },
-            { value: 'z-image', label: t('archZimage') },
-          ],
-          disabled,
-          onChange: (v) => { patch('arch', v)},
-        }),
-
-        h(SelectField, {
-          label: t('size'), value: draft.size ?? '1:1', options: sizes, disabled,
-          onChange: (v) => { patch('size', v)},
-        }),
-
-        h(Field, {
-          label: t('autoRetry'), hint: t('autoRetryHint'), type: 'number', narrow: true,
-          value: draft.autoRetry ?? 0, disabled,
-          onChange: (v) => patch('autoRetry', v),
-        }),
-        // 视觉模型：图生图识图和出图自检共用同一个模型。
-        // 始终可见——原来要先切「自检强度」才看得到模型下拉，两件事挤在一个控件里。
-        h(SelectField, {
-          label: t('visionModelPick'), hint: t('visionModelPickHint'),
-          value: `${draft.selfCheckProvider ?? ''}|${draft.selfCheckModel ?? ''}`,
-          options: [
-            // 第一项「（空）」清掉模型，图生图识图和自检都会不可用，说明里已讲清
-            { value: '|', label: t('visionModelEmpty') },
-            ...visionModels.map((m) => ({
-              value: `${m.provider}|${m.model}`,
-              label: `${m.name || m.model}（${m.provider}）`,
-            })),
-          ],
-          disabled,
-          onChange: (v) => {
-            const cut = v.indexOf('|')
-            // 只改 draft，点「保存设置」才写盘——和面板里其它下拉保持一致。
-            // （早先这里额外调过 saveBatch，回包会用服务端已存的值覆盖整个 draft，
-            //   把还没保存的选择一起冲掉，已删除。）
-            patch('selfCheckProvider', v.slice(0, cut))
-            patch('selfCheckModel', v.slice(cut + 1))
+          // 左栏「五个折叠面板」和右栏卡片放在同一行：flex stretch 让两者自动等高
+          h('div', { className: 'qwd-row' },
+          h('div', { className: 'qwd-fold-stack' },
+          h(Fold, {
+            title: t('foldParams'), sub: t('foldParamsHint'),
+            open: openFolds.params === true, onToggle: () => toggleFold('params'), dirty: panelDirty('params'),
           },
-        }),
-        visionModels.length === 0
-          ? h('p', { className: 'qwd-hint' },
-              loadingVision ? t('visionModelLoading') : t('visionModelNone'))
-          : null,
-        // 自检单独一个开关：选了模型不等于每次都自检，
-        // 云端模型每次自检都是一次计费，得让用户自己决定。
-        // 开关和计费提示包成一组：Switch 自带的 border-bottom 在组内会变成
-        // 一条横在「开关」和「黄框」之间的分隔线，看着像黄框属于下一项。
-        // 这一组去掉内部的横线，只在整个组末尾补一条，横线就落在黄框下方了。
-        h('div', { className: 'qwd-checkgroup' },
-          h(Switch, {
-            label: t('selfCheckToggle'), hint: t('selfCheckToggleHint'),
-            checked: draft.selfCheck === 'vision',
-            disabled,
-            onChange: (on) => { patch('selfCheck', on ? 'vision' : 'off') },
-          }),
-          // 自检会调用真实模型：云端按次计费，本地免费。必须让用户看见。
-          draft.selfCheck === 'vision'
-            ? h('p', { className: 'qwd-cost-warn' }, t('visionCostWarning'))
-            : null,
-        ),
-
-
-        // 原来单独占一个「外观设置」折叠面板，只有这一项，收在一层里反而多点一次。
-        // 挪进基础设置，和输出目录、视觉模型这些「全局开关」放一起。
-        h(Switch, {
-          label: t('showStatusSeat'), hint: t('showStatusSeatHint'),
-          checked: draft.showStatusSeat !== false, disabled,
-          onChange: (v) => { patch('showStatusSeat', v) },
-        }),
-        ),
-
-
-        h(Fold, {
-          title: t('foldQuickDraw'), sub: t('foldQuickDrawHint'),
-          open: openFolds.quick === true, onToggle: () => toggleFold('quick'),
-        },
-          h(QuickDraw, { t, disabled }),
-        ),
-
-
-        h(Fold, {
-          title: t('foldQwen'), sub: t('foldQwenHint'),
-          open: openFolds.qwen === true, onToggle: () => toggleFold('qwen'), dirty: panelDirty('qwen'),
-          warn: qwenPanelWarn,
-        },
-        modelsStale
-          ? h('p', { className: 'qwd-hint', style: { margin: '0 0 8px' } }, t('modelStale'))
-          : null,
-        h('div', { className: 'qwd-group-head' },
-          h('button', {
-            type: 'button', className: 'qwd-mini', disabled: disabled || refreshingModels,
-            onClick: async () => {
-              setRefreshingModels(true)
-              try { await refreshModels() } finally { setRefreshingModels(false) }
-            },
-          }, refreshingModels ? t('reloading') : t('reload')),
-        ),
-        h('p', { className: 'qwd-hint', style: { margin: '0 0 10px' } }, t('qwenNote')),
-
-        // 新用户不知道该装什么模型：列出实测可用的一套，标出本机装了哪些
-        recommended
-          ? h('div', { className: 'qwd-recommend' },
-            h('div', { className: 'qwd-recommend-head' },
-              h('span', null, t('recTitle')),
+          h('div', { className: 'qwd-field' },
+            h('div', { className: 'qwd-field-text' },
+              h('div', { className: 'qwd-label' }, t('outputDir')),
+              h('div', { className: 'qwd-hint qwd-hint-one-line', title: t('outputDirHint') }, t('outputDirHint')),
             ),
-            h('table', { className: 'qwd-recommend-table' },
-              h('thead', null,
-                h('tr', null,
-                  h('th', null, t('recColKind')),
-                  h('th', null, t('recColFile')),
-                  h('th', null, t('recColStatus')),
+            h('div', { className: 'qwd-input-embedded' },
+              // 留空 = 图片就留在 ComfyUI 的 output\Easy Paint\ 里；
+              // 填了路径 = 出图后把图挪过去，ComfyUI 里那份删掉（只留一份）。
+              h('input', {
+                className: 'qwd-input',
+                type: 'text',
+                placeholder: t('outputDirPlaceholder'),
+                title: outputDirShown,
+                value: draft.outputDir ?? '',
+                disabled,
+                onChange: (event) => patch('outputDir', event.target.value),
+              }),
+              h('button', {
+                type: 'button',
+                className: 'qwd-input-btn',
+                disabled: openingOutput,
+                onClick: () => { void openOutputDir() },
+              }, openingOutput ? '…' : t('openOutputDir')),
+            ),
+          ),
+          // 「连不上时自动启动」原来在 ComfyUI 设置里，路径全自动化后挪到这里
+          h(Switch, {
+            label: t('autoStart'), hint: t('autoStartHint'),
+            checked: draft.autoStart !== false, disabled,
+            onChange: (v) => { patch('autoStart', v) },
+          }),
+          h(SelectField, {
+            label: t('archLabel'),
+            hint: t('archHint'),
+            value: draft.arch ?? 'qwen-image',
+            options: [
+              { value: 'qwen-image', label: t('archQwen') },
+              { value: 'sdxl', label: t('archSdxl') },
+              { value: 'z-image', label: t('archZimage') },
+              { value: 'custom', label: t('archCustom') },
+            ],
+            disabled,
+            onChange: (v) => { patch('arch', v)},
+          }),
+
+          h(SelectField, {
+            label: t('size'), value: draft.size ?? '1:1', options: sizes, disabled,
+            onChange: (v) => { patch('size', v)},
+          }),
+
+          h(Field, {
+            label: t('autoRetry'), hint: t('autoRetryHint'), type: 'number', narrow: true,
+            value: draft.autoRetry ?? 0, disabled,
+            onChange: (v) => patch('autoRetry', v),
+          }),
+          // 视觉模型：图生图识图和出图自检共用同一个模型。
+          // 始终可见——原来要先切「自检强度」才看得到模型下拉，两件事挤在一个控件里。
+          h(SelectField, {
+            label: t('visionModelPick'), hint: t('visionModelPickHint'),
+            value: `${draft.selfCheckProvider ?? ''}|${draft.selfCheckModel ?? ''}`,
+            options: [
+              // 第一项「（空）」清掉模型，图生图识图和自检都会不可用，说明里已讲清
+              { value: '|', label: t('visionModelEmpty') },
+              ...visionModels.map((m) => ({
+                value: `${m.provider}|${m.model}`,
+                label: `${m.name || m.model}（${m.provider}）`,
+              })),
+            ],
+            disabled,
+            onChange: (v) => {
+              const cut = v.indexOf('|')
+              // 只改 draft，点「保存设置」才写盘——和面板里其它下拉保持一致。
+              // （早先这里额外调过 saveBatch，回包会用服务端已存的值覆盖整个 draft，
+              //   把还没保存的选择一起冲掉，已删除。）
+              patch('selfCheckProvider', v.slice(0, cut))
+              patch('selfCheckModel', v.slice(cut + 1))
+            },
+          }),
+          visionModels.length === 0
+            ? h('p', { className: 'qwd-hint' },
+                loadingVision ? t('visionModelLoading') : t('visionModelNone'))
+            : null,
+          // 自检单独一个开关：选了模型不等于每次都自检，
+          // 云端模型每次自检都是一次计费，得让用户自己决定。
+          // 开关和计费提示包成一组：Switch 自带的 border-bottom 在组内会变成
+          // 一条横在「开关」和「黄框」之间的分隔线，看着像黄框属于下一项。
+          // 这一组去掉内部的横线，只在整个组末尾补一条，横线就落在黄框下方了。
+          h('div', { className: 'qwd-checkgroup' },
+            h(Switch, {
+              label: t('selfCheckToggle'), hint: t('selfCheckToggleHint'),
+              checked: draft.selfCheck === 'vision',
+              disabled,
+              onChange: (on) => { patch('selfCheck', on ? 'vision' : 'off') },
+            }),
+            // 自检会调用真实模型：云端按次计费，本地免费。必须让用户看见。
+            draft.selfCheck === 'vision'
+              ? h('p', { className: 'qwd-cost-warn' }, t('visionCostWarning'))
+              : null,
+          ),
+
+
+          // 原来单独占一个「外观设置」折叠面板，只有这一项，收在一层里反而多点一次。
+          // 挪进基础设置，和输出目录、视觉模型这些「全局开关」放一起。
+          h(Switch, {
+            label: t('showStatusSeat'), hint: t('showStatusSeatHint'),
+            checked: draft.showStatusSeat !== false, disabled,
+            onChange: (v) => { patch('showStatusSeat', v) },
+          }),
+          ),
+
+
+          h(Fold, {
+            title: t('foldQwen'), sub: t('foldQwenHint'),
+            open: openFolds.qwen === true, onToggle: () => toggleFold('qwen'), dirty: panelDirty('qwen'),
+            warn: qwenPanelWarn,
+          },
+          modelsStale
+            ? h('p', { className: 'qwd-hint', style: { margin: '0 0 8px' } }, t('modelStale'))
+            : null,
+          h('div', { className: 'qwd-group-head' },
+            h('button', {
+              type: 'button', className: 'qwd-mini', disabled: disabled || refreshingModels,
+              onClick: async () => {
+                setRefreshingModels(true)
+                try { await refreshModels() } finally { setRefreshingModels(false) }
+              },
+            }, refreshingModels ? t('reloading') : t('reload')),
+          ),
+          h('p', { className: 'qwd-hint', style: { margin: '0 0 10px' } }, t('qwenNote')),
+
+          // 新用户不知道该装什么模型：列出实测可用的一套，标出本机装了哪些
+          recommended
+            ? h('div', { className: 'qwd-recommend' },
+              h('div', { className: 'qwd-recommend-head' },
+                h('span', null, t('recTitle')),
+              ),
+              h('table', { className: 'qwd-recommend-table' },
+                h('thead', null,
+                  h('tr', null,
+                    h('th', null, t('recColKind')),
+                    h('th', null, t('recColFile')),
+                    h('th', null, t('recColStatus')),
+                  ),
+                ),
+                h('tbody', null,
+                  ['unet', 'clip', 'vae'].map((kind) => {
+                    const rec = recommended[kind]
+                    if (!rec) return null
+                    const installed = (models[kind] ?? []).includes(rec.file)
+                    return h('tr', {
+                      key: kind,
+                      title: `${rec.label}\n放到 ${rec.dir}\n${rec.note}`,
+                    },
+                    h('td', { className: 'qwd-recommend-kind' }, t(kind)),
+                    h('td', { className: 'qwd-recommend-file' }, rec.file),
+                    h('td', null, h('span', {
+                      className: `qwd-recommend-tag${installed ? ' qwd-tag-ok' : ' qwd-tag-miss'}`,
+                    }, installed ? t('recInstalled') : t('recMissing'))),
+                    )
+                  }),
                 ),
               ),
-              h('tbody', null,
-                ['unet', 'clip', 'vae'].map((kind) => {
-                  const rec = recommended[kind]
-                  if (!rec) return null
-                  const installed = (models[kind] ?? []).includes(rec.file)
-                  return h('tr', {
-                    key: kind,
-                    title: `${rec.label}\n放到 ${rec.dir}\n${rec.note}`,
-                  },
-                  h('td', { className: 'qwd-recommend-kind' }, t(kind)),
-                  h('td', { className: 'qwd-recommend-file' }, rec.file),
-                  h('td', null, h('span', {
-                    className: `qwd-recommend-tag${installed ? ' qwd-tag-ok' : ' qwd-tag-miss'}`,
-                  }, installed ? t('recInstalled') : t('recMissing'))),
+              h('p', { className: 'qwd-hint', style: { margin: '8px 0 0' } }, t('recHint')),
+            )
+            : null,
+            h(ModelField, {
+              label: t('unet'),
+              hint: t('unetHint'),
+              value: draft.unet ?? '',
+              options: models.unet,
+              disabled,
+              fallbackHint: t('modelFallback'),
+              compatiblePattern: /^qwen_image|^qwen3vl/iu,
+              t,
+              onChange: (v) => { switchMainModel('unet', v, 'qwen')},
+            }),
+            h(ModelField, {
+              label: t('clip'),
+              hint: t('clipHint'),
+              value: draft.clip ?? '',
+              options: models.clip,
+              disabled,
+              fallbackHint: t('modelFallback'),
+              compatiblePattern: /^qwen_image|^qwen3vl/iu,
+              t,
+              onChange: (v) => { patch('clip', v)},
+            }),
+            h(ModelField, {
+              label: t('vae'),
+              hint: t('vaeHint'),
+              value: draft.vae ?? '',
+              options: models.vae,
+              disabled,
+              fallbackHint: t('modelFallback'),
+              compatiblePattern: /^qwen_image|^qwen3vl/iu,
+              t,
+              onChange: (v) => { patch('vae', v)},
+            }),
+          // Qwen 的默认提示词
+          h(Field, {
+            label: t('positivePrompt'), hint: t('positivePromptHint'), type: 'textarea',
+            value: draft.qwenPositive ?? '', disabled,
+            onChange: (v) => patch('qwenPositive', v),
+          }),
+          h(Field, {
+            label: t('negativePrompt'), hint: t('negativePromptHint'), type: 'textarea',
+            value: draft.qwenNegative ?? '', disabled,
+            onChange: (v) => patch('qwenNegative', v),
+          }),
+
+          // Qwen-Image 自己的采样参数（和 SDXL 分开存，切换架构互不影响）
+          h(Field, {
+            label: t('steps'),
+            hint: stepsHintText,
+            type: 'number', narrow: true,
+            value: draft.qwenSteps ?? 25, disabled,
+            warn: qwenStepsWarn,
+            warnText: qwenStepsWarnText || undefined,
+            onChange: (v) => patch('qwenSteps', v),
+          }),
+          h(Field, {
+            label: t('cfg'), hint: t('cfgHint'), type: 'number', narrow: true, step: '0.1',
+            value: draft.qwenCfg ?? 2.5, disabled,
+            warn: qwenCfgWarn,
+            warnText: qwenCfgWarnText || undefined,
+            onChange: (v) => patch('qwenCfg', v),
+          }),
+          h(Field, {
+            label: t('editDenoise'), hint: t('editDenoiseHint'), type: 'number', narrow: true, step: '0.1', min: '0', max: '1',
+            value: draft.qwenEditDenoise ?? 1, disabled,
+            onChange: (v) => patch('qwenEditDenoise', v),
+          }),
+          h(Field, {
+            label: t('maxRefImages'), hint: refLimitHintText, type: 'number', narrow: true,
+            value: draft.maxRefImages ?? 2, invalid: refLimitTooHigh, disabled,
+            onChange: (v) => patch('maxRefImages', v),
+          }),
+          h(Field, {
+            label: t('refMaxSide'), hint: t('refMaxSideHint'), type: 'number', narrow: true,
+            value: draft.refMaxSide ?? 1536, disabled,
+            onChange: (v) => patch('refMaxSide', v),
+          }),
+
+          ),
+
+
+          h(Fold, {
+            title: t('foldSdxl'), sub: t('foldSdxlHint'),
+            open: openFolds.sdxl === true, onToggle: () => toggleFold('sdxl'), dirty: panelDirty('sdxl'),
+            warn: sdxlPanelWarn,
+          },
+          h('p', { className: 'qwd-cost-warn', style: { margin: '0 0 10px' } }, t('sdxlEditNote')),
+          h('div', { className: 'qwd-group-head' },
+            h('button', {
+              type: 'button', className: 'qwd-mini', disabled: disabled || refreshingModels,
+              onClick: async () => {
+                setRefreshingModels(true)
+                try { await refreshModels() } finally { setRefreshingModels(false) }
+              },
+            }, refreshingModels ? t('reloading') : t('reload')),
+          ),
+
+          h(ModelField, {
+            label: t('checkpoint'),
+            hint: t('checkpointHint'),
+            value: draft.checkpoint ?? '',
+            options: models.checkpoints ?? [],
+            disabled,
+            fallbackHint: t('modelFallback'),
+            t,
+            onChange: (v) => { switchMainModel('checkpoint', v, 'sdxl')},
+          }),
+          // LoRA 1–5：和 Checkpoint 并列的独立设置行，留空即不用
+          Array.from({ length: 5 }).map((_, index) => {
+            const list = Array.isArray(draft.sdxlLoras) ? draft.sdxlLoras : []
+            const lora = list[index] ?? { name: '', strength: 0.8 }
+            const inUse = (lora.name ?? '') !== ''
+            const update = (patchObj) => {
+              const next = Array.from({ length: 5 }).map((__, i) => {
+                const cur = list[i] ?? { name: '', strength: 0.8 }
+                return i === index ? { ...cur, ...patchObj } : cur
+              })
+              patch('sdxlLoras', next)
+            }
+            return h('div', {
+              key: index,
+              className: `qwd-field qwd-lora-line${inUse ? ' qwd-lora-active' : ''}`,
+            },
+            (() => {
+              // 先算状态，标题和文字共用同一个 tone：ok=蓝 / warn=黄 / bad=红
+              let tone = ''
+              let noteText = ''
+              let noteTitle = ''
+              if (inUse) {
+                // 文件被改名 / 删掉时，配置里记的名字在可用列表里就找不到了
+                const stillExists = (models.loras ?? []).includes(lora.name)
+                if (!stillExists) {
+                  return h('div', { className: 'qwd-lora-label' },
+                    h('span', { className: 'qwd-lora-name qwd-lora-tone-bad' }, `LoRA ${index + 1}`),
+                    h('span', {
+                      className: 'qwd-lora-note qwd-lora-tone-bad',
+                      title: t('loraMissingTitle'),
+                    }, t('loraMissing')),
                   )
-                }),
+                }
+                const meta = (models.loraMeta ?? {})[lora.name]
+                const loraFam = meta?.family ?? 'unknown'
+                const cpName = String(draft.checkpoint ?? '').toLowerCase()
+                const cpFam = cpName === '' ? ''
+                  : cpName.includes('illustrious') ? 'illustrious'
+                    : cpName.includes('pony') ? 'pony'
+                      : cpName.includes('noob') ? 'noob'
+                        : 'sdxl'
+                if (loraFam === 'sd15') {
+                  // SD1.5 的 LoRA 在任何一个 SDXL 底模上都跑不了，属于架构级不兼容，
+                  // 所以即使还没选底模也能下结论。
+                  tone = 'bad'
+                  noteText = t('loraIncompatible')
+                  noteTitle = t('loraSd15Warn')
+                } else if (cpFam === '') {
+                  // 还没选 Checkpoint：无从比较，老老实实说没选，别谎报「已装载」
+                  // 用 idle 色调，让标题和提示语都是次要灰，保持同色
+                  tone = 'idle'
+                  noteText = t('loraNoCkpt')
+                  noteTitle = t('loraNoCkptTitle')
+                } else if (loraFam === 'unknown' || loraFam === cpFam) {
+                  tone = 'ok'
+                  noteText = t('loraLoaded')
+                  noteTitle = loraFam === 'unknown' ? t('loraNoMeta') : ''
+                } else if (loraFam === 'sdxl' || loraFam === 'illustrious' || loraFam === 'pony' || loraFam === 'noob') {
+                  // 跨系：能加载但效果打折
+                  tone = 'warn'
+                  noteText = t('loraCross')
+                  noteTitle = t('loraCrossTitle').replace('{lora}', loraFam).replace('{cp}', cpFam)
+                } else {
+                  tone = 'bad'
+                  noteText = t('loraIncompatible')
+                  noteTitle = t('loraMismatchTitle').replace('{lora}', loraFam).replace('{cp}', cpFam)
+                }
+              }
+              const toneClass = tone === '' ? '' : ` qwd-lora-tone-${tone}`
+              return h('div', { className: 'qwd-lora-label' },
+                h('span', { className: `qwd-lora-name${toneClass}` }, `LoRA ${index + 1}`),
+                noteText === ''
+                  ? null
+                  : h('span', { className: `qwd-lora-note${toneClass}`, title: noteTitle }, noteText),
+              )
+            })(),
+            h('div', { className: 'qwd-lora-controls' },
+              h('select', {
+                className: 'qwd-input qwd-select qwd-lora-select',
+                value: lora.name ?? '',
+                disabled,
+                onChange: (event) => update({ name: event.target.value }),
+              },
+              h('option', { value: '' }, t('loraSlotEmpty')),
+              // 已经被其他槽位占用的 LoRA 不再出现在这里，避免同一个文件重复装载
+              (models.loras ?? [])
+                .filter((file) => file === lora.name || !list.some((other, oi) => oi !== index && other.name === file))
+                .map((file) => h('option', { key: file, value: file }, file)),
               ),
+              h('input', {
+                type: 'number', step: '0.05', min: '0', max: '2',
+                className: 'qwd-input qwd-lora-strength',
+                title: t('loraStrengthHint'),
+                value: lora.strength ?? 0.8,
+                disabled: disabled || !inUse,
+                onChange: (event) => update({ strength: Number(event.target.value) }),
+              }),
             ),
-            h('p', { className: 'qwd-hint', style: { margin: '8px 0 0' } }, t('recHint')),
-          )
-          : null,
+            )
+          }),
+
+          // SDXL 的默认提示词（Pony 这类模型要在这里写 score_9 等质量标签）
+          h(Field, {
+            label: t('positivePrompt'), hint: t('sdxlPositiveHint'), type: 'textarea',
+            value: draft.sdxlPositive ?? '', disabled,
+            onChange: (v) => patch('sdxlPositive', v),
+          }),
+          h(Field, {
+            label: t('negativePrompt'), hint: t('sdxlNegativeHint'), type: 'textarea',
+            value: draft.sdxlNegative ?? '', disabled,
+            onChange: (v) => patch('sdxlNegative', v),
+          }),
+
+          // SDXL 自己的采样参数
+          h(Field, {
+            label: t('steps'),
+            hint: t('sdxlStepsHint'),
+            type: 'number', narrow: true,
+            value: draft.sdxlSteps ?? 28, disabled,
+            warn: sdxlStepsWarn,
+            warnText: sdxlStepsWarnText || undefined,
+            onChange: (v) => patch('sdxlSteps', v),
+          }),
+          h(Field, {
+            label: t('cfg'), hint: t('sdxlCfgHint'), type: 'number', narrow: true, step: '0.1',
+            value: draft.sdxlCfg ?? 7.5, disabled,
+            warn: sdxlCfgWarn,
+            warnText: sdxlCfgWarnText || undefined,
+            onChange: (v) => patch('sdxlCfg', v),
+          }),
+          h(Field, {
+            label: t('editDenoise'), hint: t('sdxlEditDenoiseHint'), type: 'number', narrow: true, step: '0.1', min: '0', max: '1',
+            value: draft.sdxlEditDenoise ?? 0.6, disabled,
+            onChange: (v) => patch('sdxlEditDenoise', v),
+          }),
+
+          ),
+
+          h(Fold, {
+            title: t('foldZImage'), sub: t('foldZImageHint'),
+            open: openFolds.zimage === true, onToggle: () => toggleFold('zimage'), dirty: panelDirty('zimage'),
+            warn: zPanelWarn,
+          },
+          modelsStale
+            ? h('p', { className: 'qwd-hint', style: { margin: '0 0 8px' } }, t('modelStale'))
+            : null,
+          h('div', { className: 'qwd-group-head' },
+            h('button', {
+              type: 'button', className: 'qwd-mini', disabled: disabled || refreshingModels,
+              onClick: async () => {
+                setRefreshingModels(true)
+                try { await refreshModels() } finally { setRefreshingModels(false) }
+              },
+            }, refreshingModels ? t('reloading') : t('reload')),
+          ),
+          h('p', { className: 'qwd-hint', style: { margin: '0 0 10px' } }, t('zimageNote')),
+
+          // 推荐模型表格：和 Qwen 面板同一套结构，只是数据换成 Z-Image 的三件套
+          recommendedZImage
+            ? h('div', { className: 'qwd-recommend' },
+              h('div', { className: 'qwd-recommend-head' },
+                h('span', null, t('recTitle')),
+              ),
+              h('table', { className: 'qwd-recommend-table' },
+                h('thead', null,
+                  h('tr', null,
+                    h('th', null, t('recColKind')),
+                    h('th', null, t('recColFile')),
+                    h('th', null, t('recColStatus')),
+                  ),
+                ),
+                h('tbody', null,
+                  ['unet', 'clip', 'vae'].map((kind) => {
+                    const rec = recommendedZImage[kind]
+                    if (!rec) return null
+                    const installed = (models[kind] ?? []).includes(rec.file)
+                    return h('tr', {
+                      key: kind,
+                      title: `${rec.label}\n放到 ${rec.dir}\n${rec.note}`,
+                    },
+                    h('td', { className: 'qwd-recommend-kind' }, t(kind)),
+                    h('td', { className: 'qwd-recommend-file' }, rec.file),
+                    h('td', null, h('span', {
+                      className: `qwd-recommend-tag${installed ? ' qwd-tag-ok' : ' qwd-tag-miss'}`,
+                    }, installed ? t('recInstalled') : t('recMissing'))),
+                    )
+                  }),
+                ),
+              ),
+              h('p', { className: 'qwd-hint', style: { margin: '8px 0 0' } }, t('zimageRecHint')),
+            )
+            : null,
+
           h(ModelField, {
             label: t('unet'),
             hint: t('unetHint'),
-            value: draft.unet ?? '',
+            value: draft.zImageUnet ?? '',
             options: models.unet,
             disabled,
             fallbackHint: t('modelFallback'),
-            compatiblePattern: /^qwen_image|^qwen3vl/iu,
+            compatiblePattern: /^z_image|^zimage/iu,
             t,
-            onChange: (v) => { switchMainModel('unet', v, 'qwen')},
+            onChange: (v) => { switchMainModel('zImageUnet', v, 'zimage')},
           }),
           h(ModelField, {
             label: t('clip'),
             hint: t('clipHint'),
-            value: draft.clip ?? '',
+            value: draft.zImageClip ?? '',
             options: models.clip,
             disabled,
             fallbackHint: t('modelFallback'),
-            compatiblePattern: /^qwen_image|^qwen3vl/iu,
+            compatiblePattern: /^qwen_3_4b/iu,
             t,
-            onChange: (v) => { patch('clip', v)},
+            onChange: (v) => { patch('zImageClip', v)},
           }),
           h(ModelField, {
             label: t('vae'),
             hint: t('vaeHint'),
-            value: draft.vae ?? '',
+            value: draft.zImageVae ?? '',
             options: models.vae,
             disabled,
             fallbackHint: t('modelFallback'),
-            compatiblePattern: /^qwen_image|^qwen3vl/iu,
+            compatiblePattern: /^ae\.safetensors$/iu,
             t,
-            onChange: (v) => { patch('vae', v)},
+            onChange: (v) => { patch('zImageVae', v)},
           }),
-        // Qwen 的默认提示词
-        h(Field, {
-          label: t('positivePrompt'), hint: t('positivePromptHint'), type: 'textarea',
-          value: draft.qwenPositive ?? '', disabled,
-          onChange: (v) => patch('qwenPositive', v),
-        }),
-        h(Field, {
-          label: t('negativePrompt'), hint: t('negativePromptHint'), type: 'textarea',
-          value: draft.qwenNegative ?? '', disabled,
-          onChange: (v) => patch('qwenNegative', v),
-        }),
 
-        // Qwen-Image 自己的采样参数（和 SDXL 分开存，切换架构互不影响）
-        h(Field, {
-          label: t('steps'),
-          hint: stepsHintText,
-          type: 'number', narrow: true,
-          value: draft.qwenSteps ?? 25, disabled,
-          warn: qwenStepsWarn,
-          warnText: qwenStepsWarnText || undefined,
-          onChange: (v) => patch('qwenSteps', v),
-        }),
-        h(Field, {
-          label: t('cfg'), hint: t('cfgHint'), type: 'number', narrow: true, step: '0.1',
-          value: draft.qwenCfg ?? 2.5, disabled,
-          warn: qwenCfgWarn,
-          warnText: qwenCfgWarnText || undefined,
-          onChange: (v) => patch('qwenCfg', v),
-        }),
-        h(Field, {
-          label: t('editDenoise'), hint: t('editDenoiseHint'), type: 'number', narrow: true, step: '0.1', min: '0', max: '1',
-          value: draft.qwenEditDenoise ?? 1, disabled,
-          onChange: (v) => patch('qwenEditDenoise', v),
-        }),
-        h(Field, {
-          label: t('maxRefImages'), hint: refLimitHintText, type: 'number', narrow: true,
-          value: draft.maxRefImages ?? 2, invalid: refLimitTooHigh, disabled,
-          onChange: (v) => patch('maxRefImages', v),
-        }),
+          h(Field, {
+            label: t('positivePrompt'), hint: t('zimagePositiveHint'), type: 'textarea',
+            value: draft.zImagePositive ?? '', disabled,
+            onChange: (v) => patch('zImagePositive', v),
+          }),
+          h(Field, {
+            label: t('negativePrompt'), hint: t('negativePromptHint'), type: 'textarea',
+            value: draft.zImageNegative ?? '', disabled,
+            onChange: (v) => patch('zImageNegative', v),
+          }),
 
-        ),
+          h(Field, {
+            label: t('steps'),
+            hint: t('zimageStepsHint'),
+            type: 'number', narrow: true,
+            value: draft.zImageSteps ?? 8, disabled,
+            warn: zStepsWarn,
+            warnText: zStepsWarnText || undefined,
+            onChange: (v) => patch('zImageSteps', v),
+          }),
+          h(Field, {
+            label: t('cfg'), hint: t('zimageCfgHint'), type: 'number', narrow: true, step: '0.1',
+            value: draft.zImageCfg ?? 1, disabled,
+            warn: zCfgWarn,
+            warnText: zCfgWarnText || undefined,
+            onChange: (v) => patch('zImageCfg', v),
+          }),
+          h(Field, {
+            label: t('editDenoise'), hint: t('zimageEditDenoiseHint'), type: 'number', narrow: true, step: '0.1', min: '0', max: '1',
+            value: draft.zImageEditDenoise ?? 0.6, disabled,
+            onChange: (v) => patch('zImageEditDenoise', v),
+          }),
 
-
-        h(Fold, {
-          title: t('foldSdxl'), sub: t('foldSdxlHint'),
-          open: openFolds.sdxl === true, onToggle: () => toggleFold('sdxl'), dirty: panelDirty('sdxl'),
-          warn: sdxlPanelWarn,
-        },
-        h('p', { className: 'qwd-cost-warn', style: { margin: '0 0 10px' } }, t('sdxlEditNote')),
-        h('div', { className: 'qwd-group-head' },
-          h('button', {
-            type: 'button', className: 'qwd-mini', disabled: disabled || refreshingModels,
-            onClick: async () => {
-              setRefreshingModels(true)
-              try { await refreshModels() } finally { setRefreshingModels(false) }
-            },
-          }, refreshingModels ? t('reloading') : t('reload')),
-        ),
-
-        h(ModelField, {
-          label: t('checkpoint'),
-          hint: t('checkpointHint'),
-          value: draft.checkpoint ?? '',
-          options: models.checkpoints ?? [],
-          disabled,
-          fallbackHint: t('modelFallback'),
-          t,
-          onChange: (v) => { switchMainModel('checkpoint', v, 'sdxl')},
-        }),
-        // LoRA 1–5：和 Checkpoint 并列的独立设置行，留空即不用
-        Array.from({ length: 5 }).map((_, index) => {
-          const list = Array.isArray(draft.sdxlLoras) ? draft.sdxlLoras : []
-          const lora = list[index] ?? { name: '', strength: 0.8 }
-          const inUse = (lora.name ?? '') !== ''
-          const update = (patchObj) => {
-            const next = Array.from({ length: 5 }).map((__, i) => {
-              const cur = list[i] ?? { name: '', strength: 0.8 }
-              return i === index ? { ...cur, ...patchObj } : cur
-            })
-            patch('sdxlLoras', next)
-          }
-          return h('div', {
-            key: index,
-            className: `qwd-field qwd-lora-line${inUse ? ' qwd-lora-active' : ''}`,
-          },
-          (() => {
-            // 先算状态，标题和文字共用同一个 tone：ok=蓝 / warn=黄 / bad=红
-            let tone = ''
-            let noteText = ''
-            let noteTitle = ''
-            if (inUse) {
-              // 文件被改名 / 删掉时，配置里记的名字在可用列表里就找不到了
-              const stillExists = (models.loras ?? []).includes(lora.name)
-              if (!stillExists) {
-                return h('div', { className: 'qwd-lora-label' },
-                  h('span', { className: 'qwd-lora-name qwd-lora-tone-bad' }, `LoRA ${index + 1}`),
-                  h('span', {
-                    className: 'qwd-lora-note qwd-lora-tone-bad',
-                    title: t('loraMissingTitle'),
-                  }, t('loraMissing')),
-                )
-              }
-              const meta = (models.loraMeta ?? {})[lora.name]
-              const loraFam = meta?.family ?? 'unknown'
-              const cpName = String(draft.checkpoint ?? '').toLowerCase()
-              const cpFam = cpName === '' ? ''
-                : cpName.includes('illustrious') ? 'illustrious'
-                  : cpName.includes('pony') ? 'pony'
-                    : cpName.includes('noob') ? 'noob'
-                      : 'sdxl'
-              if (loraFam === 'sd15') {
-                // SD1.5 的 LoRA 在任何一个 SDXL 底模上都跑不了，属于架构级不兼容，
-                // 所以即使还没选底模也能下结论。
-                tone = 'bad'
-                noteText = t('loraIncompatible')
-                noteTitle = t('loraSd15Warn')
-              } else if (cpFam === '') {
-                // 还没选 Checkpoint：无从比较，老老实实说没选，别谎报「已装载」
-                // 用 idle 色调，让标题和提示语都是次要灰，保持同色
-                tone = 'idle'
-                noteText = t('loraNoCkpt')
-                noteTitle = t('loraNoCkptTitle')
-              } else if (loraFam === 'unknown' || loraFam === cpFam) {
-                tone = 'ok'
-                noteText = t('loraLoaded')
-                noteTitle = loraFam === 'unknown' ? t('loraNoMeta') : ''
-              } else if (loraFam === 'sdxl' || loraFam === 'illustrious' || loraFam === 'pony' || loraFam === 'noob') {
-                // 跨系：能加载但效果打折
-                tone = 'warn'
-                noteText = t('loraCross')
-                noteTitle = t('loraCrossTitle').replace('{lora}', loraFam).replace('{cp}', cpFam)
-              } else {
-                tone = 'bad'
-                noteText = t('loraIncompatible')
-                noteTitle = t('loraMismatchTitle').replace('{lora}', loraFam).replace('{cp}', cpFam)
-              }
-            }
-            const toneClass = tone === '' ? '' : ` qwd-lora-tone-${tone}`
-            return h('div', { className: 'qwd-lora-label' },
-              h('span', { className: `qwd-lora-name${toneClass}` }, `LoRA ${index + 1}`),
-              noteText === ''
-                ? null
-                : h('span', { className: `qwd-lora-note${toneClass}`, title: noteTitle }, noteText),
-            )
-          })(),
-          h('div', { className: 'qwd-lora-controls' },
-            h('select', {
-              className: 'qwd-input qwd-select qwd-lora-select',
-              value: lora.name ?? '',
-              disabled,
-              onChange: (event) => update({ name: event.target.value }),
-            },
-            h('option', { value: '' }, t('loraSlotEmpty')),
-            // 已经被其他槽位占用的 LoRA 不再出现在这里，避免同一个文件重复装载
-            (models.loras ?? [])
-              .filter((file) => file === lora.name || !list.some((other, oi) => oi !== index && other.name === file))
-              .map((file) => h('option', { key: file, value: file }, file)),
-            ),
-            h('input', {
-              type: 'number', step: '0.05', min: '0', max: '2',
-              className: 'qwd-input qwd-lora-strength',
-              title: t('loraStrengthHint'),
-              value: lora.strength ?? 0.8,
-              disabled: disabled || !inUse,
-              onChange: (event) => update({ strength: Number(event.target.value) }),
-            }),
           ),
-          )
-        }),
 
-        // SDXL 的默认提示词（Pony 这类模型要在这里写 score_9 等质量标签）
-        h(Field, {
-          label: t('positivePrompt'), hint: t('sdxlPositiveHint'), type: 'textarea',
-          value: draft.sdxlPositive ?? '', disabled,
-          onChange: (v) => patch('sdxlPositive', v),
-        }),
-        h(Field, {
-          label: t('negativePrompt'), hint: t('sdxlNegativeHint'), type: 'textarea',
-          value: draft.sdxlNegative ?? '', disabled,
-          onChange: (v) => patch('sdxlNegative', v),
-        }),
 
-        // SDXL 自己的采样参数
-        h(Field, {
-          label: t('steps'),
-          hint: t('sdxlStepsHint'),
-          type: 'number', narrow: true,
-          value: draft.sdxlSteps ?? 28, disabled,
-          warn: sdxlStepsWarn,
-          warnText: sdxlStepsWarnText || undefined,
-          onChange: (v) => patch('sdxlSteps', v),
-        }),
-        h(Field, {
-          label: t('cfg'), hint: t('sdxlCfgHint'), type: 'number', narrow: true, step: '0.1',
-          value: draft.sdxlCfg ?? 7.5, disabled,
-          warn: sdxlCfgWarn,
-          warnText: sdxlCfgWarnText || undefined,
-          onChange: (v) => patch('sdxlCfg', v),
-        }),
-        h(Field, {
-          label: t('editDenoise'), hint: t('sdxlEditDenoiseHint'), type: 'number', narrow: true, step: '0.1', min: '0', max: '1',
-          value: draft.sdxlEditDenoise ?? 0.6, disabled,
-          onChange: (v) => patch('sdxlEditDenoise', v),
-        }),
-
-        ),
-
-        h(Fold, {
-          title: t('foldZImage'), sub: t('foldZImageHint'),
-          open: openFolds.zimage === true, onToggle: () => toggleFold('zimage'), dirty: panelDirty('zimage'),
-          warn: zPanelWarn,
-        },
-        modelsStale
-          ? h('p', { className: 'qwd-hint', style: { margin: '0 0 8px' } }, t('modelStale'))
-          : null,
-        h('div', { className: 'qwd-group-head' },
-          h('button', {
-            type: 'button', className: 'qwd-mini', disabled: disabled || refreshingModels,
-            onClick: async () => {
-              setRefreshingModels(true)
-              try { await refreshModels() } finally { setRefreshingModels(false) }
-            },
-          }, refreshingModels ? t('reloading') : t('reload')),
-        ),
-        h('p', { className: 'qwd-hint', style: { margin: '0 0 10px' } }, t('zimageNote')),
-
-        // 推荐模型表格：和 Qwen 面板同一套结构，只是数据换成 Z-Image 的三件套
-        recommendedZImage
-          ? h('div', { className: 'qwd-recommend' },
-            h('div', { className: 'qwd-recommend-head' },
-              h('span', null, t('recTitle')),
-            ),
-            h('table', { className: 'qwd-recommend-table' },
-              h('thead', null,
-                h('tr', null,
-                  h('th', null, t('recColKind')),
-                  h('th', null, t('recColFile')),
-                  h('th', null, t('recColStatus')),
+          // 自定义工作流：面板常驻，用户可以先在这里配好工作流、再去架构下拉里选「自定义工作流」
+          h(Fold, {
+            title: t('customFold'), sub: t('customFoldHint'),
+            open: openFolds.custom === true, onToggle: () => toggleFold('custom'), dirty: panelDirty('custom'),
+          },
+          // 主入口：点一下弹选工作流窗口（和选 ComfyUI 路径同一个弹窗风格），
+          // 选中并校验通过后把绝对路径写进配置
+          h('div', { className: 'qwd-field-column' },
+            h('div', { className: 'qwd-field' },
+              h('div', { className: 'qwd-field-text' },
+                h('div', { className: 'qwd-label' }, t('customPickFile')),
+                h('div', { className: 'qwd-hint qwd-hint-one-line', title: pickedWorkflowPath },
+                  pickedWorkflowPath === ''
+                    ? t('customNoFile')
+                    : t('customFilePicked').replace('{file}', pickedWorkflowFile),
                 ),
               ),
-              h('tbody', null,
-                ['unet', 'clip', 'vae'].map((kind) => {
-                  const rec = recommendedZImage[kind]
-                  if (!rec) return null
-                  const installed = (models[kind] ?? []).includes(rec.file)
-                  return h('tr', {
-                    key: kind,
-                    title: `${rec.label}\n放到 ${rec.dir}\n${rec.note}`,
-                  },
-                  h('td', { className: 'qwd-recommend-kind' }, t(kind)),
-                  h('td', { className: 'qwd-recommend-file' }, rec.file),
-                  h('td', null, h('span', {
-                    className: `qwd-recommend-tag${installed ? ' qwd-tag-ok' : ' qwd-tag-miss'}`,
-                  }, installed ? t('recInstalled') : t('recMissing'))),
-                  )
-                }),
+              h('div', { style: { display: 'flex', gap: '8px', flex: 'none' } },
+                h('button', {
+                  type: 'button', className: 'qwd-input-btn',
+                  style: { position: 'static', transform: 'none', height: '26px' },
+                  disabled,
+                  onClick: () => setWfPickerOpen(true),
+                }, pickedWorkflowPath === '' ? t('customPickFile') : t('customChangeFile')),
+                pickedWorkflowPath === ''
+                  ? null
+                  : h('button', {
+                    type: 'button', className: 'qwd-input-btn',
+                    style: { position: 'static', transform: 'none', height: '26px' },
+                    disabled,
+                    onClick: () => { patch('customWorkflowPath', ''); patch('customWorkflowId', '') },
+                  }, t('customClear')),
               ),
             ),
-            h('p', { className: 'qwd-hint', style: { margin: '8px 0 0' } }, t('zimageRecHint')),
-          )
-          : null,
-
-        h(ModelField, {
-          label: t('unet'),
-          hint: t('unetHint'),
-          value: draft.zImageUnet ?? '',
-          options: models.unet,
-          disabled,
-          fallbackHint: t('modelFallback'),
-          compatiblePattern: /^z_image|^zimage/iu,
-          t,
-          onChange: (v) => { switchMainModel('zImageUnet', v, 'zimage')},
-        }),
-        h(ModelField, {
-          label: t('clip'),
-          hint: t('clipHint'),
-          value: draft.zImageClip ?? '',
-          options: models.clip,
-          disabled,
-          fallbackHint: t('modelFallback'),
-          compatiblePattern: /^qwen_3_4b/iu,
-          t,
-          onChange: (v) => { patch('zImageClip', v)},
-        }),
-        h(ModelField, {
-          label: t('vae'),
-          hint: t('vaeHint'),
-          value: draft.zImageVae ?? '',
-          options: models.vae,
-          disabled,
-          fallbackHint: t('modelFallback'),
-          compatiblePattern: /^ae\.safetensors$/iu,
-          t,
-          onChange: (v) => { patch('zImageVae', v)},
-        }),
-
-        h(Field, {
-          label: t('positivePrompt'), hint: t('zimagePositiveHint'), type: 'textarea',
-          value: draft.zImagePositive ?? '', disabled,
-          onChange: (v) => patch('zImagePositive', v),
-        }),
-        h(Field, {
-          label: t('negativePrompt'), hint: t('negativePromptHint'), type: 'textarea',
-          value: draft.zImageNegative ?? '', disabled,
-          onChange: (v) => patch('zImageNegative', v),
-        }),
-
-        h(Field, {
-          label: t('steps'),
-          hint: t('zimageStepsHint'),
-          type: 'number', narrow: true,
-          value: draft.zImageSteps ?? 8, disabled,
-          warn: zStepsWarn,
-          warnText: zStepsWarnText || undefined,
-          onChange: (v) => patch('zImageSteps', v),
-        }),
-        h(Field, {
-          label: t('cfg'), hint: t('zimageCfgHint'), type: 'number', narrow: true, step: '0.1',
-          value: draft.zImageCfg ?? 1, disabled,
-          warn: zCfgWarn,
-          warnText: zCfgWarnText || undefined,
-          onChange: (v) => patch('zImageCfg', v),
-        }),
-        h(Field, {
-          label: t('editDenoise'), hint: t('zimageEditDenoiseHint'), type: 'number', narrow: true, step: '0.1', min: '0', max: '1',
-          value: draft.zImageEditDenoise ?? 0.6, disabled,
-          onChange: (v) => patch('zImageEditDenoise', v),
-        }),
-
-        ),
+          ),
 
 
-        // 全局保存：所有字段先改 draft，点这里才真正写盘
-        h('div', { className: 'qwd-savebar' },
-          h('button', {
-            type: 'button',
-            className: 'qwd-save-btn'
-              + (dirtyFields.length > 0 ? ' qwd-save-dirty' : '')
-              // 有预警（参数越界或模型不兼容）就转黄，点击会先确认一次
-              + ((hasIncompatible || hasParamWarn) ? ' qwd-save-warn' : '')
-              // 待确认态：整块黄底，和「确定恢复」的整块红底对应
-              + (saveArmed ? ' qwd-save-armed' : ''),
-            disabled: disabled || saving || dirtyFields.length === 0,
-            onClick: requestSave,
-          }, saving ? t('saving') : (saveArmed ? t('saveConfirm') : t('saveSettings'))),
+          h(Field, {
+            label: t('customPositive'), hint: t('customPositiveHint'), type: 'textarea',
+            value: draft.customPositive ?? '', disabled,
+            onChange: (v) => patch('customPositive', v),
+          }),
+          h(Field, {
+            label: t('customNegative'), hint: t('customNegativeHint'), type: 'textarea',
+            value: draft.customNegative ?? '', disabled,
+            onChange: (v) => patch('customNegative', v),
+          }),
+          h(Field, {
+            label: t('customSteps'), hint: t('customStepsHint'), type: 'number', narrow: true,
+            value: draft.customSteps ?? '', disabled,
+            onChange: (v) => patch('customSteps', v === '' ? null : v),
+          }),
+          h(Field, {
+            label: t('customCfg'), hint: t('customCfgHint'), type: 'number', narrow: true, step: '0.1',
+            value: draft.customCfg ?? '', disabled,
+            onChange: (v) => patch('customCfg', v === '' ? null : v),
+          }),
+          h(Field, {
+            label: t('customDenoise'), hint: t('customDenoiseHint'), type: 'number', narrow: true, step: '0.1', min: '0', max: '1',
+            value: draft.customEditDenoise ?? '', disabled,
+            onChange: (v) => patch('customDenoise', v === '' ? null : v),
+          }),
+          h(ModelField, {
+            label: t('customLora'),
+            hint: t('customLoraHint'),
+            value: draft.customLora ?? '',
+            options: models.loras ?? [],
+            disabled,
+            fallbackHint: t('modelFallback'),
+            t,
+            onChange: (v) => patch('customLora', v),
+          }),
+          h(Field, {
+            label: t('loraStrength'),
+            hint: t('loraStrengthHint'),
+            type: 'number', narrow: true, step: '0.05', min: '0', max: '2',
+            value: draft.customLoraStrength ?? 0.8, disabled,
+            onChange: (v) => patch('customLoraStrength', v),
+          }),
+          ),
+          ),
+            h('div', { className: 'qwd-col-side' },
+              // 整块套一张卡片：头部是标题，下面是出图表单
+              // 高度由 grid 行高自动决定（= 状态条 + 五个折叠面板 + 间隔），不写死像素
+              h('div', { className: 'qwd-side-card' },
+                h('div', { className: 'qwd-side-head' },
+                  h('div', { className: 'qwd-side-title' }, t('foldQuickDraw')),
+                ),
+                h('div', { className: 'qwd-side-body' },
+                  h(QuickDraw, { t, disabled }),
+                ),
+              ),
+            ),
+          ),
 
-          h('button', {
-            type: 'button',
-            className: resetArmed ? 'qwd-reset-btn qwd-reset-armed' : 'qwd-reset-btn',
-            disabled: disabled || saving,
-            onClick: () => { requestReset() },
-          }, resetArmed ? t('resetConfirm') : t('resetDefault')),
-          hasIncompatible
-            ? h('span', { className: 'qwd-save-hint qwd-save-hint-warn' },
-              t('incompatibleCount').replace('{n}', String(incompatibleFields.length)))
-            : hasParamWarn
-              ? h('span', { className: 'qwd-save-hint qwd-save-hint-warn' },
-                t('paramWarnCount').replace('{n}', String(paramWarnings.length)))
-              : null,
-          dirtyFields.length > 0
-            ? h('span', { className: 'qwd-save-hint' }, t('unsavedCount').replace('{n}', String(dirtyFields.length)))
+          // 选工作流弹窗：和「选择ComfyUI路径」共用一套 qwd-picker 外观
+          wfPickerOpen
+            ? h(WorkflowPicker, {
+              t,
+              startDir: String(draft.customWorkflowsDir ?? '').trim(),
+              onClose: () => setWfPickerOpen(false),
+              onPick: (picked) => {
+                patch('customWorkflowPath', picked.path)
+                // 从弹窗选的以路径为准，清掉目录列表里可能残留的旧 id
+                patch('customWorkflowId', '')
+              },
+            })
             : null,
-          // 出图进行中：提醒改动要等这一轮跑完才生效
-          comfyBusy
-            ? h('span', { className: 'qwd-save-hint qwd-save-hint-busy' }, t('saveWhileBusy'))
-            : null,
-        ),
 
-        // 最下方的预警清单：统一黄色，用标签区分「不兼容」和「预警」
-        (hasIncompatible || hasParamWarn)
-          ? h('div', { className: 'qwd-warn-list' },
+          // 全局保存：所有字段先改 draft，点这里才真正写盘
+          h('div', { className: 'qwd-savebar' },
+            h('button', {
+              type: 'button',
+              className: 'qwd-save-btn'
+                + (dirtyFields.length > 0 ? ' qwd-save-dirty' : '')
+                // 有预警（参数越界或模型不兼容）就转黄，点击会先确认一次
+                + ((hasIncompatible || hasParamWarn) ? ' qwd-save-warn' : '')
+                // 待确认态：整块黄底，和「确定恢复」的整块红底对应
+                + (saveArmed ? ' qwd-save-armed' : ''),
+              disabled: disabled || saving || dirtyFields.length === 0,
+              onClick: requestSave,
+            }, saving ? t('saving') : (saveArmed ? t('saveConfirm') : t('saveSettings'))),
+
+            h('button', {
+              type: 'button',
+              className: resetArmed ? 'qwd-reset-btn qwd-reset-armed' : 'qwd-reset-btn',
+              disabled: disabled || saving,
+              onClick: () => { requestReset() },
+            }, resetArmed ? t('resetConfirm') : t('resetDefault')),
             hasIncompatible
-              ? h('div', { className: 'qwd-warn-row qwd-warn-row-warn' },
-                h('span', { className: 'qwd-warn-tag' }, t('warnTagBad')),
-                h('span', null, t('incompatibleSummary').replace('{n}', String(incompatibleFields.length))))
+              ? h('span', { className: 'qwd-save-hint qwd-save-hint-warn' },
+                t('incompatibleCount').replace('{n}', String(incompatibleFields.length)))
+              : hasParamWarn
+                ? h('span', { className: 'qwd-save-hint qwd-save-hint-warn' },
+                  t('paramWarnCount').replace('{n}', String(paramWarnings.length)))
+                : null,
+            dirtyFields.length > 0
+              ? h('span', { className: 'qwd-save-hint' }, t('unsavedCount').replace('{n}', String(dirtyFields.length)))
               : null,
-            paramWarnings.map((line, index) => h('div', {
-              key: `pw${index}`,
-              className: 'qwd-warn-row qwd-warn-row-warn',
-            },
-            h('span', { className: 'qwd-warn-tag' }, t('warnTagWarn')),
-            h('span', null, line),
-            )),
-          )
-          : null,
+            // 出图进行中：提醒改动要等这一轮跑完才生效
+            comfyBusy
+              ? h('span', { className: 'qwd-save-hint qwd-save-hint-busy' }, t('saveWhileBusy'))
+              : null,
+          ),
 
-        h('div', { className: bad ? 'qwd-status qwd-status-bad' : 'qwd-status qwd-status-ok', role: 'status' }, message),
+          // 最下方的预警清单：统一黄色，用标签区分「不兼容」和「预警」
+          (hasIncompatible || hasParamWarn)
+            ? h('div', { className: 'qwd-warn-list' },
+              hasIncompatible
+                ? h('div', { className: 'qwd-warn-row qwd-warn-row-warn' },
+                  h('span', { className: 'qwd-warn-tag' }, t('warnTagBad')),
+                  h('span', null, t('incompatibleSummary').replace('{n}', String(incompatibleFields.length))))
+                : null,
+              paramWarnings.map((line, index) => h('div', {
+                key: `pw${index}`,
+                className: 'qwd-warn-row qwd-warn-row-warn',
+              },
+              h('span', { className: 'qwd-warn-tag' }, t('warnTagWarn')),
+              h('span', null, line),
+              )),
+            )
+            : null,
+
+          h('div', { className: bad ? 'qwd-status qwd-status-bad' : 'qwd-status qwd-status-ok', role: 'status' }, message),
+          ),
+        ),
       )
     }
 
@@ -2670,9 +3124,10 @@ window.__ModuleLoader__.load({
 const PANEL_FIELDS = {
   basic: ['autoStart'],
   params: ['arch', 'size', 'outputDir', 'autoRetry', 'selfCheck', 'selfCheckProvider', 'selfCheckModel', 'showStatusSeat'],
-  qwen: ['unet', 'clip', 'vae', 'qwenPositive', 'qwenNegative', 'qwenSteps', 'qwenCfg', 'qwenEditDenoise', 'maxRefImages'],
+  qwen: ['unet', 'clip', 'vae', 'qwenPositive', 'qwenNegative', 'qwenSteps', 'qwenCfg', 'qwenEditDenoise', 'maxRefImages', 'refMaxSide'],
   sdxl: ['checkpoint', 'sdxlPositive', 'sdxlNegative', 'sdxlSteps', 'sdxlCfg', 'sdxlEditDenoise', 'sdxlLoras'],
   zimage: ['zImageUnet', 'zImageClip', 'zImageVae', 'zImagePositive', 'zImageNegative', 'zImageSteps', 'zImageCfg', 'zImageEditDenoise'],
+  custom: ['customWorkflowsDir', 'customWorkflowId', 'customWorkflowPath', 'customPositive', 'customNegative', 'customSteps', 'customCfg', 'customEditDenoise', 'customLora', 'customLoraStrength'],
 }
 
 const SEAT_STYLE = `
@@ -3415,6 +3870,238 @@ const SEAT_STYLE = `
      * 不用 localStorage：提示词是临时内容，没必要落盘留痕。
      * 清空时机只有一个——用户点「打开所在文件夹」，表示这一张他收下了。
      */
+    /**
+     * 选工作流文件。
+     *
+     * 和 DirPicker 共用同一套 qwd-picker 外观（遮罩、卡片、面包屑、底部按钮），
+     * 这样设置页里点「选择工作流文件」和点「选择ComfyUI路径」弹出的东西长一样。
+     * 差别只有两处：列表里会混入 .json 文件（带图标和可用性标记），
+     * 且点文件不是进目录而是选中它、当场校验能不能用。
+     */
+    function WorkflowPicker(props) {
+      const t = props.t
+      const onPick = props.onPick
+      const onClose = props.onClose
+      const startDir = props.startDir ?? ''
+      const [path, setPath] = React.useState('')
+      const [parent, setParent] = React.useState('')
+      const [dirs, setDirs] = React.useState([])
+      const [files, setFiles] = React.useState([])
+      const [error, setError] = React.useState('')
+      const [loading, setLoading] = React.useState(false)
+      // 选中的 json（还没确认）
+      const [selected, setSelected] = React.useState('')
+      // 选中文件的校验结果：{ state:'idle'|'checking'|'ok'|'bad', label, slots, error }
+      const [check, setCheck] = React.useState({ state: 'idle', label: '', slots: null, error: '' })
+      const [confirming, setConfirming] = React.useState(false)
+      const [closing, setClosing] = React.useState(false)
+      const closeTimer = React.useRef(null)
+      React.useEffect(() => () => { if (closeTimer.current !== null) window.clearTimeout(closeTimer.current) }, [])
+      const alive = React.useRef(true)
+      React.useEffect(() => () => { alive.current = false }, [])
+
+      const beginClose = React.useCallback((after) => {
+        if (closing) return
+        setClosing(true)
+        closeTimer.current = window.setTimeout(() => {
+          closeTimer.current = null
+          if (after) after()
+          onClose()
+        }, 160)
+      }, [closing, onClose])
+
+      // 切目录：保留旧列表 + 半透明遮罩，避免闪一下「读取中」
+      const load = React.useCallback(async (target) => {
+        setLoading(true)
+        setError('')
+        setSelected('')
+        setCheck({ state: 'idle', label: '', slots: null, error: '' })
+        try {
+          const res = await fetch(API_BROWSE_WORKFLOWS, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: target }),
+          })
+          const data = await res.json().catch(() => null)
+          if (data?.ok !== true) throw new Error(data?.error ?? `HTTP ${res.status}`)
+          if (!alive.current) return
+          setPath(data.path ?? '')
+          setParent(data.parent ?? '')
+          setDirs(Array.isArray(data.dirs) ? data.dirs : [])
+          setFiles(Array.isArray(data.workflows) ? data.workflows : [])
+        } catch (err) {
+          if (alive.current) {
+            setError(err?.message ?? '')
+            setDirs([])
+            setFiles([])
+          }
+        } finally {
+          if (alive.current) setLoading(false)
+        }
+      }, [])
+
+      // 起始目录：用户设过就从那开始，否则从 ComfyUI 的 workflows 目录开始
+      React.useEffect(() => {
+        void load(startDir !== '' ? startDir : '')
+      }, [])
+
+      /**
+       * 点一个 json：选中并立刻问后端这个能不能用。
+       * 不能用的（比如普通 Save 存的界面图）当场把原因写在下面，
+       * 不让用户点了确认才发现失败。
+       */
+      const pickFile = React.useCallback(async (file) => {
+        setSelected(file.path)
+        if (file.ok === false) {
+          setCheck({ state: 'bad', label: file.name, slots: null, error: file.error ?? '' })
+          return
+        }
+        setCheck({ state: 'checking', label: file.name, slots: null, error: '' })
+        try {
+          const res = await fetch(API_READ_WORKFLOW, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: file.path }),
+          })
+          const data = await res.json().catch(() => null)
+          if (!alive.current) return
+          if (data?.ok !== true) throw new Error(data?.error ?? '读不了这个文件')
+          setCheck({ state: 'ok', label: data.label ?? file.name, slots: data.slots ?? null, error: '' })
+        } catch (err) {
+          if (alive.current) {
+            setCheck({ state: 'bad', label: file.name, slots: null, error: err?.message ?? '' })
+          }
+        }
+      }, [])
+
+      const crumbs = []
+      if (path !== '') {
+        const parts = path.split(/[\\/]+/u).filter((x) => x !== '')
+        let acc = ''
+        for (const part of parts) {
+          acc = acc === '' ? `${part}\\` : `${acc}${part}`
+          crumbs.push({ label: part, path: acc })
+          acc = `${acc}\\`
+        }
+      }
+
+      // 选中文件的槽位摘要，写在底部给用户确认前看一眼
+      const slotText = (() => {
+        if (check.state !== 'ok' || check.slots === null) return ''
+        const caps = [t('customCapPrompt')]
+        if (check.slots.negative) caps.push(t('customCapNegative'))
+        if (check.slots.width || check.slots.height) caps.push(t('customCapSize'))
+        if (check.slots.image) caps.push(t('customCapImage'))
+        if (check.slots.image2) caps.push(t('customCapImage2'))
+        if (check.slots.lora) caps.push(t('customCapLora'))
+        return caps.join(' · ')
+      })()
+
+      const canConfirm = check.state === 'ok' && !confirming
+
+      return h('div', {
+        className: 'qwd-picker-mask' + (closing ? ' qwd-picker-out' : ''),
+        onClick: () => beginClose(),
+      },
+        h('div', {
+          className: 'qwd-picker',
+          onClick: (event) => event.stopPropagation(),
+        },
+          h('div', { className: 'qwd-picker-head' },
+            h('span', { className: 'qwd-picker-title' }, t('wfPickerTitle')),
+            h('button', {
+              type: 'button', className: 'qwd-picker-close', title: t('pickerCancel'),
+              onClick: () => beginClose(),
+            }, '×'),
+          ),
+
+          h('div', { className: 'qwd-picker-crumbs' },
+            h('button', {
+              type: 'button', className: 'qwd-crumb',
+              onClick: () => { void load('') },
+            }, t('pickerRoot')),
+            crumbs.map((crumb) => h('button', {
+              key: crumb.path,
+              type: 'button',
+              className: 'qwd-crumb',
+              onClick: () => { void load(crumb.path) },
+            }, crumb.label)),
+          ),
+
+          h('div', { className: 'qwd-picker-list' + (loading && (dirs.length > 0 || files.length > 0) ? ' qwd-picker-loading' : '') },
+            loading && dirs.length === 0 && files.length === 0
+              ? h('div', { className: 'qwd-picker-empty' }, t('pickerLoading'))
+              : error !== ''
+                ? h('div', { className: 'qwd-picker-empty qwd-picker-err' }, error)
+                : dirs.length === 0 && files.length === 0
+                  ? h('div', { className: 'qwd-picker-empty' }, t('wfPickerEmpty'))
+                  : [
+                    // 目录在前，和选路径的弹窗一致
+                    ...dirs.map((item) => h('button', {
+                      key: item.path,
+                      type: 'button',
+                      className: 'qwd-dir-row',
+                      title: item.path,
+                      onClick: () => { void load(item.path) },
+                    },
+                    h('span', { className: 'qwd-dir-icon' }, '▸'),
+                    h('span', { className: 'qwd-dir-name' }, item.name),
+                    )),
+                    // 然后是 json 文件
+                    ...files.map((file) => h('button', {
+                      key: file.path,
+                      type: 'button',
+                      className: 'qwd-dir-row'
+                        + (file.ok === false ? ' qwd-wf-bad' : ' qwd-wf-file')
+                        + (selected === file.path ? ' qwd-dir-selected' : ''),
+                      title: file.ok === false ? `${file.path}\n${file.error}` : file.path,
+                      onClick: () => { void pickFile(file) },
+                    },
+                    h('span', { className: 'qwd-dir-icon' }, file.ok === false ? '!' : '▶'),
+                    h('span', { className: 'qwd-dir-name' }, file.name),
+                    file.ok === false
+                      ? h('span', { className: 'qwd-dir-tag' }, t('wfPickerBadTag'))
+                      : (file.slots && (file.slots.negative || file.slots.image || file.slots.lora))
+                        ? h('span', { className: 'qwd-dir-tag' }, t('wfPickerRichTag'))
+                        : null,
+                    )),
+                  ],
+          ),
+
+          // 选中文件后的提示：能用就列能力，不能用就说明原因
+          check.state === 'checking'
+            ? h('div', { className: 'qwd-probe qwd-probe-none' }, t('wfPickerChecking'))
+            : check.state === 'ok'
+              ? h('div', { className: 'qwd-probe qwd-probe-ok' },
+                slotText !== '' ? slotText : t('wfPickerReady'))
+              : check.state === 'bad'
+                ? h('div', { className: 'qwd-probe qwd-probe-none' }, check.error)
+                : null,
+
+          h('div', { className: 'qwd-picker-foot' },
+            h('div', { className: 'qwd-picker-sel', title: selected !== '' ? selected : path },
+              check.state === 'ok' && check.label !== ''
+                ? check.label
+                : (selected !== '' ? selected : (path === '' ? t('pickerNoPick') : path))),
+            h('button', {
+              type: 'button', className: 'qwd-confirm-btn',
+              onClick: () => { void load(parent) },
+              disabled: parent === '' || loading,
+            }, t('pickerUp')),
+            h('button', {
+              type: 'button', className: 'qwd-confirm-btn qwd-confirm-accent',
+              disabled: !canConfirm,
+              onClick: () => {
+                if (!canConfirm) return
+                setConfirming(true)
+                beginClose(() => onPick({ path: selected, label: check.label }))
+              },
+            }, confirming ? t('wfPickerUsing') : t('wfPickerConfirm')),
+          ),
+        ),
+      )
+    }
+
     let quickCache = { prompt: '', refs: '', busy: false, result: null, error: '' }
 
     function QuickDraw(props) {
@@ -3423,6 +4110,11 @@ const SEAT_STYLE = `
       const { state, meta } = useComfyControl()
       const [prompt, setPrompt] = React.useState(quickCache.prompt)
       const [refs, setRefs] = React.useState(quickCache.refs)
+      // 参考图拖放区：拖进来时高亮、上传中显示进度
+      const [dragging, setDragging] = React.useState(false)
+      const [uploading, setUploading] = React.useState(false)
+      const dragDepth = React.useRef(0)
+      const fileInputRef = React.useRef(null)
       const [busy, setBusy] = React.useState(quickCache.busy)
       const [result, setResult] = React.useState(quickCache.result)
       const [error, setError] = React.useState(quickCache.error)
@@ -3456,6 +4148,82 @@ const SEAT_STYLE = `
 
       const canSubmit = !busy && !disabled && prompt.trim() !== ''
 
+      /**
+       * 把一批图片文件传到后端，拿回真实路径后追加进参考图列表。
+       *
+       * 浏览器拖放只有 File 对象、拿不到路径，而 LoadImage 需要路径，
+       * 所以先把字节 POST 上去，后端落到 %TEMP% 再把路径回给我们。
+       */
+      const addFiles = React.useCallback(async (fileList) => {
+        const files = Array.from(fileList ?? []).filter((f) => /^image\//.test(f.type ?? ''))
+        if (files.length === 0) {
+          setError(t('quickRefsBadType'))
+          return
+        }
+        setUploading(true)
+        setError('')
+        try {
+          const added = []
+          for (const file of files) {
+            const res = await fetch(API_UPLOAD_IMAGE, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/octet-stream',
+                'X-Filename': encodeURIComponent(file.name),
+              },
+              body: file,
+            })
+            const data = await res.json().catch(() => null)
+            if (!data || data.ok !== true) throw new Error(data?.error ?? `HTTP ${res.status}`)
+            if (typeof data.path === 'string' && data.path !== '') added.push(data.path)
+          }
+          if (added.length > 0 && alive.current) {
+            setRefs((prev) => {
+              const old = prev.split(/\r?\n/u).map((x) => x.trim()).filter((x) => x !== '')
+              return [...old, ...added].join('\n')
+            })
+          }
+        } catch (err) {
+          if (alive.current) setError(err?.message ?? t('quickFailed'))
+        } finally {
+          if (alive.current) setUploading(false)
+        }
+      }, [t])
+
+      // 拖放：用计数器抵消子元素冒泡导致的 dragleave 抖动
+      const onDragEnter = React.useCallback((event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        dragDepth.current += 1
+        setDragging(true)
+      }, [])
+
+      const onDragOver = React.useCallback((event) => {
+        event.preventDefault()
+        event.stopPropagation()
+      }, [])
+
+      const onDragLeave = React.useCallback((event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        dragDepth.current = Math.max(0, dragDepth.current - 1)
+        if (dragDepth.current === 0) setDragging(false)
+      }, [])
+
+      const onDrop = React.useCallback((event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        dragDepth.current = 0
+        setDragging(false)
+        void addFiles(event.dataTransfer?.files)
+      }, [addFiles])
+
+      // 参考图列表：渲染时列出来、提交时当 images 传，两处共用
+      const list = React.useMemo(
+        () => refs.split(/\r?\n/u).map((x) => x.trim()).filter((x) => x !== ''),
+        [refs],
+      )
+
       const submit = React.useCallback(async () => {
         if (busy || disabled) return
         const text = prompt.trim()
@@ -3471,7 +4239,6 @@ const SEAT_STYLE = `
         quickCache.result = null
         try {
           const payload = { prompt: text }
-          const list = refs.split(/\r?\n/u).map((x) => x.trim()).filter((x) => x !== '')
           if (list.length > 0) payload.images = list
           const res = await fetch(API_DRAW, {
             method: 'POST',
@@ -3494,7 +4261,7 @@ const SEAT_STYLE = `
           quickCache.busy = false
           if (alive.current) setBusy(false)
         }
-      }, [busy, disabled, prompt, refs, t])
+      }, [busy, disabled, prompt, refs, list, t])
 
 
       /** 左键点缩略图：打开所在文件夹并选中这张图，然后清掉预览（提示词和参考图留着）。 */
@@ -3520,11 +4287,63 @@ const SEAT_STYLE = `
       }, [])
 
       return h('div', { className: 'qwd-quick' },
-        h('div', { className: 'qwd-field-column' },
+        h('div', { className: 'qwd-field-column qwd-no-line' },
+          h('div', { className: 'qwd-label' }, t('quickRefsLabel')),
+          // 拖放区：拖进来直接上传，路径由后端返回。
+          // 点一下整个框也能选文件（和拖进来是同一个入口），选完的图列在下面。
+          h('div', {
+            className: 'qwd-drop'
+              + (dragging ? ' qwd-drop-on' : '')
+              + (disabled || busy || uploading ? ' qwd-drop-off' : ''),
+            onDragEnter,
+            onDragOver,
+            onDragLeave,
+            onDrop,
+            onClick: () => {
+              if (disabled || busy || uploading) return
+              fileInputRef.current?.click()
+            },
+          },
+          h('div', { className: 'qwd-drop-title' },
+            uploading
+              ? t('quickRefsUploading')
+              : (dragging ? t('quickRefsDropActive') : t('quickRefsDrop'))),
+          ),
+          h('input', {
+            ref: fileInputRef,
+            type: 'file',
+            accept: 'image/*',
+            multiple: true,
+            style: { display: 'none' },
+            onChange: (event) => {
+              void addFiles(event.target.files)
+              // 允许连续选同一个文件
+              event.target.value = ''
+            },
+          }),
+          // 已加的参考图：一行一个，可点 ✕ 移除，也能直接编辑路径
+          list.length > 0
+            ? h('div', { className: 'qwd-ref-list' },
+              list.map((item, index) => h('div', { key: `${item}-${index}`, className: 'qwd-ref-row' },
+                h('span', { className: 'qwd-ref-name', title: item }, item.split(/[\\/]/u).pop() || item),
+                h('button', {
+                  type: 'button',
+                  className: 'qwd-ref-del',
+                  title: t('quickRefsRemove'),
+                  disabled: disabled || busy,
+                  onClick: (event) => {
+                    event.stopPropagation()
+                    setRefs(list.filter((_, i) => i !== index).join('\n'))
+                  },
+                }, '×'),
+              )),
+            )
+            : null,
+          ),
+        h('div', { className: 'qwd-field-column qwd-no-line' },
           h('div', { className: 'qwd-label' }, t('quickPromptLabel')),
           h('textarea', {
             className: 'qwd-quick-prompt',
-            rows: 3,
             placeholder: t('quickPromptPlaceholder'),
             value: prompt,
             disabled: disabled || busy,
@@ -3535,17 +4354,6 @@ const SEAT_STYLE = `
                 void submit()
               }
             },
-          }),
-        ),
-        h('div', { className: 'qwd-field-column' },
-          h('div', { className: 'qwd-label' }, t('quickRefsLabel')),
-          h('textarea', {
-            className: 'qwd-quick-refs',
-            rows: 2,
-            placeholder: t('quickRefsPlaceholder'),
-            value: refs,
-            disabled: disabled || busy,
-            onChange: (event) => setRefs(event.target.value),
           }),
         ),
         h('div', { className: 'qwd-quick-actions' },
@@ -3585,6 +4393,7 @@ const SEAT_STYLE = `
 
       )
     }
+
     function ComfyControlBar(props) {
       const t = props.t
       const { meta, check } = useComfyControl()
@@ -3678,13 +4487,21 @@ const SEAT_STYLE = `
       apply(ctx) {
         const t = ctx.locale.bind(NS)
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'easy-paint: dictionaries')
-        ctx.slots.inject('settings.section', () => ctx.slots.register({
-          name: 'settings.section',
-          id: 'easy-paint',
-          order: 101,
+        // 入口统一放侧栏，设置页那边不再出现 Easy Paint。
+        // sidebar.panellist = 左侧导航里的一行；main = 点开后在主区域渲染的内容。
+        // 两边靠同一个 id 对齐，宿主据此知道点哪一行要显示哪个面板。
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist',
+          id: PANEL_ID,
+          order: PANEL_ORDER,
           label: () => t('title'),
           locale: NS,
-        }, (props) => h(EasyPaintSettings, { ...props, t })))
+        }, EasyPaintIcon))
+        ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main',
+          key: PANEL_ID,
+          locale: NS,
+        }, (props) => h(EasyPaintPanel, { ...props, t })))
         // 输入框右侧的 ComfyUI 状态座，和旧插件同一个位置，各显示各的后端。
         ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
           name: 'conversation.input.right',

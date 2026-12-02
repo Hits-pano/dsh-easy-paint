@@ -13,10 +13,10 @@
  *   3. <home>/.dsh/easy-paint/config.json（设置页写入，改完立即生效，不用重启）
  */
 import { execFile, spawn } from 'node:child_process'
-import { existsSync, openSync, readdirSync } from 'node:fs'
+import { existsSync, openSync, readdirSync, createWriteStream, statSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile, open, stat, rm, copyFile, rename } from 'node:fs/promises'
 import net from 'node:net'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, basename, join, resolve, relative } from 'node:path'
 
 export const name = 'easy-paint'
@@ -152,6 +152,32 @@ const DEFAULTS = {
   ],
   // 是否在对话输入框右侧显示 ComfyUI 状态胶囊（关闭后仍可用设置页顶部控制条操作）
   showStatusSeat: true,
+
+  // ---- 自定义工作流 ----
+  /** 工作流 JSON 所在目录；留空 = ~/.dsh/easy-paint/workflows */
+  customWorkflowsDir: '',
+  /** 选中的工作流 id（从目录列表里选的，文件名去掉 .json） */
+  customWorkflowId: '',
+  /**
+   * 参考图最长边上限（像素）。超过就等比缩到这个值再送进 ComfyUI。
+   * 起因：图生图的 latent 由参考图尺寸决定，给一张 2560×1600 的图，
+   * 采样像素量就是 1344×768 的 4 倍，纯采样时间也跟着涨 4 倍左右。
+   * 设 0 = 不缩放，完全按原图尺寸出。
+   */
+  refMaxSide: 1536,
+  /** 用「选择工作流文件」直接挑的绝对路径；非空时优先于 customWorkflowId */
+  customWorkflowPath: '',
+  /** 默认正面词，拼在提示词前面 */
+  customPositive: '',
+  /** 默认负面词 */
+  customNegative: '',
+  /** 步数 / CFG / 重绘强度：留空就用工作流里存的原值 */
+  customSteps: null,
+  customCfg: null,
+  customEditDenoise: null,
+  /** LoRA 文件名与强度；留空不注入 */
+  customLora: '',
+  customLoraStrength: 0.8,
   // 每个主模型上次保存时的采样参数记忆：{ '文件名': { steps, cfg } }
   // 切换主模型时优先恢复它；没有记忆（新装 / 恢复默认后）才用架构推荐值。
   modelParams: {},
@@ -176,6 +202,10 @@ const DRAW_PATH = '/api/easy-paint/draw'
 const IMAGE_PATH = '/api/easy-paint/image'
 const REVEAL_PATH = '/api/easy-paint/reveal'
 const OPEN_OUTPUT_PATH = '/api/easy-paint/open-output'
+const WORKFLOWS_PATH = '/api/easy-paint/workflows'
+const BROWSE_WORKFLOWS_PATH = '/api/easy-paint/browse-workflows'
+const READ_WORKFLOW_PATH = '/api/easy-paint/read-workflow'
+  const UPLOAD_IMAGE_PATH = '/api/easy-paint/upload-image'
 const STATE_DIR = join(homedir(), '.dsh', 'easy-paint')
 const STATE_FILE = join(STATE_DIR, 'config.json')
 // 模型列表缓存：ComfyUI 关着时设置页仍然有下拉可选，不用逼用户手打文件名
@@ -622,13 +652,29 @@ function isComfyDirSync(dir) {
  * 每个子目录顺带标出是不是 ComfyUI 安装目录（含 main.py + comfy/custom_nodes 之类），
  * 前端就能把可疑的候选高亮出来，用户一眼看到该点哪个。
  */
-async function listChildDirs(target) {
+/**
+ * 列出某个目录下的子目录。
+ *
+ * @param target   要列出的目录；空串 = 列出盘符（仅 Windows）
+ * @param options  { fileExt: '.json' } 时，除了子目录还会把符合后缀的文件
+ *                 一并列进 files，供「选工作流」这类需要挑文件的场景使用
+ */
+async function listChildDirs(target, options = {}) {
   const isWindows = process.platform === 'win32'
+  // 传字符串 '.json' 或正则 /\.json$/i 都行。
+  // 之前只判断 typeof === 'string'，调用方传的是正则，就被静默当成空，
+  // 结果明明有文件却一个都不列——这种失败太安静了，所以两种都接。
+  const rawExt = options.fileExt
+  const matchFile = rawExt instanceof RegExp
+    ? (name) => rawExt.test(name)
+    : (typeof rawExt === 'string' && rawExt !== ''
+      ? (name) => name.toLowerCase().endsWith(rawExt.toLowerCase())
+      : () => false)
 
   // 空路径 = 列出盘符
   if (target === '') {
     if (!isWindows) {
-      return { path: '', parent: '', dirs: [{ name: '/', path: '/', isComfy: false }] }
+      return { path: '', parent: '', dirs: [{ name: '/', path: '/', isComfy: false }], files: [] }
     }
     const drives = []
     // 只试 A-Z 里的常见盘，statSync 一次就知道存不存在，比 wmic 快也不会弹窗
@@ -636,7 +682,7 @@ async function listChildDirs(target) {
       const root = `${letter}:\\`
       try { if (existsSync(root)) drives.push({ name: `${letter}:`, path: root, isComfy: false }) } catch { /* 无权限，跳过 */ }
     }
-    return { path: '', parent: '', dirs: drives }
+    return { path: '', parent: '', dirs: drives, files: [] }
   }
 
   const dir = resolve(target)
@@ -645,11 +691,18 @@ async function listChildDirs(target) {
 
   const entries = await readdir(dir, { withFileTypes: true })
   const dirs = []
+  const files = []
   for (const entry of entries) {
-    if (!entry.isDirectory()) continue
     if (entry.name.startsWith('.')) continue
     const full = join(dir, entry.name)
-    dirs.push({ name: entry.name, path: full, isComfy: false })
+    if (entry.isDirectory()) {
+      dirs.push({ name: entry.name, path: full, isComfy: false })
+      continue
+    }
+    // 只有明确要挑文件时才列文件，选目录的场景保持原样
+    if (entry.isFile() && matchFile(entry.name)) {
+      files.push({ name: entry.name, path: full })
+    }
   }
   // 名字排序：ComfyUI 排前面，其余按字母
   dirs.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
@@ -668,8 +721,10 @@ async function listChildDirs(target) {
     return a.name.localeCompare(b.name, 'en', { numeric: true })
   })
 
+  files.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
+
   const parent = dirname(dir)
-  return { path: dir, parent: parent === dir ? '' : parent, dirs }
+  return { path: dir, parent: parent === dir ? '' : parent, dirs, files }
 }
 /* ------------------------------------------------------------ 推荐模型 ---- */
 
@@ -915,6 +970,371 @@ function buildSdxlEditWorkflow(cfg, args, imageNames) {
  * 新增一个架构 = 在这里加一个对象 + 写 build/buildEdit 两个函数，
  * 其余（ComfyUI 通信、启动、自检、进度、路由）全部复用，不需要动。
  */
+
+/* ============================================================ 自定义工作流 ==== */
+
+/**
+ * 用户从 ComfyUI「Save (API Format)」导出的 JSON 放在这个目录里，
+ * 插件自动扫描、识别哪些参数可以改，然后像内置三套一样出图。
+ *
+ * 识别的原则：只认「字面量」（string/number/boolean）。
+ * 连到别的节点的值（数组 [nodeId, index]）一律不动——改了会断链。
+ */
+
+const CUSTOM_WORKFLOW_EXT = /\.json$/i
+/** listChildDirs 只认后缀字符串，别把上面那个正则传进去 */
+const CUSTOM_WORKFLOW_SUFFIX = '.json'
+const CUSTOM_SIDECAR_EXT = /\.draw\.json$/i
+/** ComfyUI 的文本编码节点，class_type 里带 textencode 的都算 */
+const TEXT_ENCODE_RE = /textencode/i
+/** 采样器：KSampler / KSamplerAdvanced / SamplerCustom */
+const SAMPLER_RE = /ksampler|sampler/i
+
+/** 字面量才算是可改的输入位置；连线不动 */
+function isLiteralValue(value) {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+}
+
+/** 把 { id: node } 里满足条件的挑出来，按 id 排序保证稳定 */
+function pickNodes(workflow, predicate) {
+  return Object.entries(workflow)
+    .filter(([, node]) => node && typeof node === 'object' && predicate(node))
+    .sort((a, b) => {
+      const na = Number(a[0])
+      const nb = Number(b[0])
+      if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb
+      return String(a[0]).localeCompare(String(b[0]))
+    })
+}
+
+/**
+ * 找出这个工作流里哪些参数可以替换。
+ * 返回 { prompt: {node, input}, negative: {...}, seed: {...}, steps: {...}, ... }
+ */
+function detectWorkflowSlots(workflow) {
+  const slots = {}
+
+  // 正向 / 负向提示词：文本编码节点里写死的字符串。
+  // 先看节点标题里的 pos/neg，没有就按节点 id 顺序取前两个。
+  const textNodes = pickNodes(workflow, (node) =>
+    TEXT_ENCODE_RE.test(String(node.class_type ?? ''))
+    && (isLiteralValue(node.inputs?.text) || isLiteralValue(node.inputs?.prompt)))
+
+  const promptInputOf = (node) => (isLiteralValue(node.inputs?.text) ? 'text' : 'prompt')
+  const negativeInputOf = (node) => {
+    if (isLiteralValue(node.inputs?.negative_prompt)) return 'negative_prompt'
+    return isLiteralValue(node.inputs?.text) ? 'text' : undefined
+  }
+  const titleOf = (entry) => String(entry?.[1]?._meta?.title ?? '')
+  const byTitle = (re) => textNodes.find((entry) => re.test(titleOf(entry)))?.[0]
+
+  const positiveEntry = textNodes.find(([id]) => id === byTitle(/pos|正/i)) ?? textNodes[0]
+  if (positiveEntry) {
+    slots.prompt = { node: positiveEntry[0], input: promptInputOf(positiveEntry[1]) }
+  }
+  const negativeEntry = textNodes.find(([id]) => id === byTitle(/neg|负/i))
+    ?? textNodes.find(([id, node]) => id !== positiveEntry?.[0] && negativeInputOf(node))
+  if (negativeEntry) {
+    slots.negative = { node: negativeEntry[0], input: negativeInputOf(negativeEntry[1]) }
+  } else if (positiveEntry && isLiteralValue(positiveEntry[1].inputs?.negative_prompt)) {
+    // 有些自定义编码节点（如 TextEncodeQwenImage21）把正负都放同一个节点里
+    slots.negative = { node: positiveEntry[0], input: 'negative_prompt' }
+  }
+
+  // 采样参数：KSampler / KSamplerAdvanced / SamplerCustom
+  const sampler = pickNodes(workflow, (node) => SAMPLER_RE.test(String(node.class_type ?? '')))[0]
+  if (sampler) {
+    const [id, node] = sampler
+    const inputs = node.inputs ?? {}
+    for (const key of ['seed', 'noise_seed']) {
+      if (isLiteralValue(inputs[key])) { slots.seed = { node: id, input: key }; break }
+    }
+    for (const key of ['steps', 'cfg', 'denoise']) {
+      if (isLiteralValue(inputs[key])) slots[key] = { node: id, input: key }
+    }
+  }
+
+  // 画幅：同时有 width / height 字面量的节点（EmptyLatentImage 一类）
+  const latent = pickNodes(workflow, (node) =>
+    isLiteralValue(node.inputs?.width) && isLiteralValue(node.inputs?.height))[0]
+  if (latent) {
+    slots.width = { node: latent[0], input: 'width' }
+    slots.height = { node: latent[0], input: 'height' }
+  }
+
+  // 输入图：LoadImage 的 image；第二个变 image2
+  const loaders = pickNodes(workflow, (node) =>
+    /loadimage/i.test(String(node.class_type ?? '')) && isLiteralValue(node.inputs?.image))
+  if (loaders[0]) slots.image = { node: loaders[0][0], input: 'image' }
+  if (loaders[1]) slots.image2 = { node: loaders[1][0], input: 'image' }
+
+  // LoRA：已经有 LoraLoader 就用它的 lora_name
+  const loraNode = pickNodes(workflow, (node) =>
+    /lora/i.test(String(node.class_type ?? '')) && isLiteralValue(node.inputs?.lora_name))[0]
+  if (loraNode) slots.lora = { node: loraNode[0], input: 'lora_name' }
+
+  return slots
+}
+
+/** 默认参数 = 检测到的字面量值，让设置页能显示这个工作流原本是多少步、什么画幅 */
+function detectWorkflowDefaults(workflow, slots) {
+  const out = {}
+  const skip = new Set(['prompt', 'negative', 'image', 'image2', 'lora'])
+  for (const [name, slot] of Object.entries(slots)) {
+    if (skip.has(name)) continue
+    const value = workflow?.[slot.node]?.inputs?.[slot.input]
+    if (isLiteralValue(value)) out[name] = value
+  }
+  return out
+}
+
+/** 工作流文件名 → 稳定 id（去掉扩展名，非字母数字换成横线） */
+function customWorkflowId(fileName) {
+  return String(fileName).replace(/\.json$/i, '').replace(/[^A-Za-z0-9._-]+/g, '-')
+}
+
+/** 读同名的 .draw.json 覆盖文件（人工纠正识别错误用） */
+async function readWorkflowSidecar(dir, fileName) {
+  try {
+    const text = await readFile(join(dir, fileName.replace(/\.json$/i, '.draw.json')), 'utf8')
+    const parsed = JSON.parse(text)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * 扫工作流目录，逐个解析并识别参数位置。
+ * 单个文件坏了不影响整库，只在 errors 里记一条。
+ */
+async function discoverCustomWorkflows(dir) {
+  const workflows = []
+  const errors = []
+  if (!dir) return { dir: '', workflows, errors }
+  let names
+  try {
+    names = await readdir(dir)
+  } catch {
+    // 目录还不存在是常见情况：ComfyUI 在用户第一次保存工作流之前不会创建它。
+    // 这里顺手建一个，用户存完工作流刷新就能看到，不用自己去翻文件夹。
+    try {
+      await mkdir(dir, { recursive: true })
+      names = []
+    } catch {
+      return { dir, workflows, errors: [{ file: dir, error: '目录不存在，也创建不了' }] }
+    }
+  }
+  for (const name of names
+    .filter((entry) => CUSTOM_WORKFLOW_EXT.test(entry) && !CUSTOM_SIDECAR_EXT.test(entry))
+    .sort()) {
+    const file = join(dir, name)
+    let raw
+    try {
+      raw = JSON.parse(await readFile(file, 'utf8'))
+    } catch (error) {
+      errors.push({ file: name, error: 'JSON 解析失败：' + (error?.message ?? String(error)) })
+      continue
+    }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      errors.push({ file: name, error: '不是 ComfyUI API 格式（应为「节点 id → 节点对象」的扁平结构）' })
+      continue
+    }
+    // 真正的 API 格式：每个值都是对象且带 class_type
+    const looksLikeApi = Object.values(raw).every((node) =>
+      node && typeof node === 'object' && !Array.isArray(node) && typeof node.class_type === 'string')
+    if (!looksLikeApi) {
+      errors.push({ file: name, error: '不是 ComfyUI API 格式，可能是普通 Save 的 UI 图；请在 ComfyUI 里用 Save (API Format) 重新导出' })
+      continue
+    }
+    const sidecar = await readWorkflowSidecar(dir, name)
+    const detected = detectWorkflowSlots(raw)
+    workflows.push({
+      id: customWorkflowId(name),
+      label: sidecar?.label ?? customWorkflowId(name),
+      task: sidecar?.task ?? (detected.image ? 'img2img' : 't2i'),
+      file: name,
+      dir,
+      // 人工覆盖优先：sidecar 里写了就用 sidecar 的
+      slots: { ...detected, ...(sidecar?.slots ?? {}) },
+      defaults: { ...detectWorkflowDefaults(raw, detected), ...(sidecar?.defaults ?? {}) },
+      notes: sidecar?.notes ?? '',
+    })
+  }
+  return { dir, workflows, errors }
+}
+
+/** 按 id 找一个工作流条目 */
+async function findCustomWorkflow(dir, id) {
+  const { workflows } = await discoverCustomWorkflows(dir)
+  return workflows.find((entry) => entry.id === id)
+}
+
+/** 把值写进识别出来的槽位；value 为空就跳过（保留工作流原值） */
+function setWorkflowSlot(workflow, entry, name, value) {
+  if (value === undefined || value === null) return false
+  const slot = entry.slots?.[name]
+  if (!slot || Array.isArray(slot)) return false
+  const node = workflow[slot.node]
+  if (!node?.inputs) return false
+  node.inputs[slot.input] = value
+  return true
+}
+
+/**
+ * 从自定义工作流构建一个可提交的 prompt。
+ * args: { prompt, negative, width, height, steps, cfg, seed, denoise, imageNames }
+ */
+/**
+ * ComfyUI 普通 Save 存出来的界面格式长这样：{ nodes: [...], links: [...], version }
+ * API 格式则是平铺的 { "3": { class_type, inputs } }。两者结构完全不同。
+ */
+function isUiFormatWorkflow(value) {
+  if (Array.isArray(value) || typeof value !== 'object' || value === null) return false
+
+  // links 是界面独有的连线表，API 格式里没有
+  if (Array.isArray(value.links)) return true
+
+  // nodes 数组：元素带 type 就是界面节点
+  if (Array.isArray(value.nodes)) {
+    const first = value.nodes[0]
+    if (first === undefined || first === null) return true
+    return typeof first === 'object' && typeof first.type === 'string'
+  }
+
+  return false
+}
+
+/**
+ * 把读工作流时抛出的各种错误翻译成用户能看懂的一句话。
+ * 用户最常踩的坑是直接用 ComfyUI 的 Save 存了界面图，这里单独点名。
+ */
+function describeWorkflowError(error, value) {
+  if (value !== undefined && isUiFormatWorkflow(value)) {
+    return '这是普通 Save 导出的界面图，插件读不了。请在 ComfyUI 里用「Save (API Format)」重新导出。'
+  }
+  const code = error?.code
+  if (code === 'ENOENT') return '文件不存在'
+  if (code === 'EACCES') return '没有读取权限'
+  if (error instanceof SyntaxError) return '文件内容不是合法的 JSON'
+  return error?.message ?? String(error)
+}
+
+async function buildCustomWorkflow(cfg, args) {
+  // 两种来源：
+  //   1. 用户用「选择工作流文件」直接挑了一个 JSON —— 用绝对路径，不管它在哪
+  //   2. 用户从目录列表里选了一个 —— 按 id 在目录里找
+  const pickedPath = String(cfg.customWorkflowPath ?? '').trim()
+  let entry
+  let filePath
+  if (pickedPath !== '') {
+    if (!existsSync(pickedPath)) {
+      throw new Error('选中的工作流文件不在了：' + pickedPath + '。请到设置页重新选一次。')
+    }
+    let raw
+    try {
+      raw = JSON.parse(await readFile(pickedPath, 'utf8'))
+    } catch (error) {
+      throw new Error('工作流文件读不出来：' + (error?.message ?? String(error)))
+    }
+    const detected = detectWorkflowSlots(raw)
+    entry = {
+      id: customWorkflowId(basename(pickedPath)),
+      label: basename(pickedPath).replace(/\.json$/i, ''),
+      file: basename(pickedPath),
+      dir: dirname(pickedPath),
+      slots: detected,
+      defaults: detectWorkflowDefaults(raw, detected),
+    }
+    filePath = pickedPath
+  } else {
+    const dir = resolveCustomWorkflowDir(cfg)
+    const id = String(cfg.customWorkflowId ?? '').trim()
+    if (id === '') {
+      throw new Error('还没选自定义工作流。请到 DSH 设置 → Easy Paint → 自定义工作流 里选一个文件。')
+    }
+    entry = await findCustomWorkflow(dir, id)
+    if (!entry) {
+      throw new Error('找不到工作流「' + id + '」：它可能被删掉了。请到设置页点「刷新列表」重新选择。')
+    }
+    filePath = join(entry.dir, entry.file)
+  }
+  const workflow = JSON.parse(await readFile(filePath, 'utf8'))
+
+  // 正向 / 负向提示词
+  const positive = joinPrompt(cfg.customPositive, args.prompt)
+  setWorkflowSlot(workflow, entry, 'prompt', positive)
+  const negative = joinPrompt(cfg.customNegative, args.negative)
+  if (negative !== '') setWorkflowSlot(workflow, entry, 'negative', negative)
+
+  // 采样参数：用户填了才覆盖，没填沿用工作流原值
+  if (args.steps !== undefined && args.steps !== null) setWorkflowSlot(workflow, entry, 'steps', args.steps)
+  if (args.cfg !== undefined && args.cfg !== null) setWorkflowSlot(workflow, entry, 'cfg', args.cfg)
+  if (args.denoise !== undefined && args.denoise !== null) setWorkflowSlot(workflow, entry, 'denoise', args.denoise)
+
+  // 画幅：只有工作流暴露了 width/height 才改
+  if (args.width) setWorkflowSlot(workflow, entry, 'width', args.width)
+  if (args.height) setWorkflowSlot(workflow, entry, 'height', args.height)
+
+  // 种子
+  const seed = resolveSeed(args)
+  setWorkflowSlot(workflow, entry, 'seed', seed)
+
+  // 输入图：有槽位才塞，没槽位说明这个工作流不吃图
+  const imageNames = Array.isArray(args.imageNames) ? args.imageNames : []
+  if (imageNames[0]) setWorkflowSlot(workflow, entry, 'image', imageNames[0])
+  if (imageNames[1]) setWorkflowSlot(workflow, entry, 'image2', imageNames[1])
+
+  // LoRA：工作流里有 LoraLoader 槽位才改
+  const loraName = String(cfg.customLora ?? '').trim()
+  if (loraName !== '') {
+    const ok = setWorkflowSlot(workflow, entry, 'lora', loraName)
+    if (ok) {
+      const slot = entry.slots.lora
+      const node = workflow[slot.node]
+      const strength = clampNumber(cfg.customLoraStrength, 0.8, -2, 2)
+      if (node?.inputs && typeof node.inputs.strength_model === 'number') node.inputs.strength_model = strength
+      if (node?.inputs && typeof node.inputs.strength_clip === 'number') node.inputs.strength_clip = strength
+    }
+  }
+
+  const readBack = (name) => {
+    const slot = entry.slots?.[name]
+    if (!slot) return null
+    const value = Number(workflow?.[slot.node]?.inputs?.[slot.input])
+    return Number.isFinite(value) ? value : null
+  }
+
+  return {
+    width: readBack('width'),
+    height: readBack('height'),
+    steps: readBack('steps'),
+    cfgScale: readBack('cfg'),
+    seed,
+    prompt: workflow,
+    workflowLabel: entry.label,
+  }
+}
+
+/**
+ * 自定义工作流目录。
+ *
+ * 优先级：
+ *   1. 用户在设置页手动指定的目录（customWorkflowsDir）
+ *   2. ComfyUI 自己的 workflow 目录：<comfyRoot>/user/default/workflows
+ *      （ComfyUI 的 folder_paths.py 里 user_directory = <base_path>/user，
+ *       工作流就存在 user/default/workflows 下）
+ *   3. 都没有就退回插件自己的 ~/.dsh/easy-paint/workflows
+ *
+ * 这样用户不用手动复制文件：在 ComfyUI 里存过的工作流直接就能选到。
+ */
+function resolveCustomWorkflowDir(cfg) {
+  const raw = String(cfg?.customWorkflowsDir ?? '').trim()
+  if (raw !== '') return raw
+  const root = comfyRoot(cfg)
+  if (root !== '') return join(root, 'user', 'default', 'workflows')
+  return join(STATE_DIR, 'workflows')
+}
 const ARCHITECTURES = {
   'qwen-image': {
     id: 'qwen-image',
@@ -958,6 +1378,22 @@ const ARCHITECTURES = {
     editNote: '标准重绘：只能「照着这张图再画一张」，不支持「把杯子变红其他不动」这类指令',
     build: buildZImageWorkflow,
     buildEdit: buildZImageEditWorkflow,
+  },
+  custom: {
+    id: 'custom',
+    label: '自定义工作流',
+    shortLabel: '自定义',
+    // 没有固定的模型槽位：用哪些模型完全由工作流自己决定
+    modelSlots: [],
+    modelKinds: [],
+    // 采样参数以工作流里存的值为准，这里只是兜底
+    defaults: { steps: null, cfg: null },
+    // 工作流里有没有 LoadImage 决定了它能不能吃图，不在这里写死
+    supportsEdit: true,
+    editKind: 'repaint',
+    editNote: '能不能吃参考图取决于工作流本身：里面有 LoadImage 节点就会自动接上',
+    build: buildCustomWorkflow,
+    buildEdit: buildCustomWorkflow,
   },
 }
 
@@ -1103,6 +1539,8 @@ function resolveArch(cfg) {
  */
 function assertArchModels(cfg) {
   const arch = resolveArch(cfg)
+  // 自定义工作流没有固定模型槽位：模型全由工作流自己挑，这里无处可查
+  if (arch.modelSlots.length === 0) return
   const labels = {
     unet: '主模型',
     clip: '文本编码器',
@@ -1189,7 +1627,64 @@ function computeParamIssues(cfg) {
   return issues
 }
 
-function buildQwenEditWorkflow(cfg, args, imageNames) {
+/**
+ * 图生图要不要缩参考图，以及能缩到多大。
+ *
+ * ImageScaleToMaxDimension 是较新版本 ComfyUI 才有的节点，没有就不能插——
+ * 插进去整条工作流会以「节点不存在」失败。所以先问一次 /object_info，
+ * 结果按 baseUrl 缓存在模块级：同一个 ComfyUI 进程不用每次都问。
+ */
+const refScaleNodeCache = new Map()
+async function resolveRefScaleOptions(cfg, baseUrl) {
+  const maxSide = Math.max(0, Math.trunc(Number(cfg.refMaxSide) || 0))
+  if (maxSide === 0) return undefined
+
+  const key = String(baseUrl ?? '')
+  if (refScaleNodeCache.has(key)) {
+    return { refScaleMax: maxSide, hasScaleNode: refScaleNodeCache.get(key) }
+  }
+  let supported = false
+  try {
+    const res = await comfyFetch(`${baseUrl}/object_info/ImageScaleToMaxDimension`, {}, 15000)
+    const data = await res.json()
+    supported = data !== null && typeof data === 'object' && Object.keys(data).length > 0
+  } catch {
+    // 问不到就当没有：宁可慢一点，也别让出图直接失败
+    supported = false
+  }
+  refScaleNodeCache.set(key, supported)
+  return { refScaleMax: maxSide, hasScaleNode: supported }
+}
+/**
+ * 给参考图接上「最长边缩到 maxSide」的节点。
+ *
+ * 起因是实测：同一套 8 步 turbo 参数，1344×768 的图生图出一张约 20 秒，
+ * 2560×1600 的明显久得多——像素量正好 4 倍，采样时间也差不多 4 倍。
+ * 图生图的 latent 就来自参考图本身，所以给多大图就按多大算。
+ *
+ * 用 ComfyUI 内置的 ImageScaleToMaxDimension：最长边缩到 maxSide，
+ * 另一边等比，不拉伸不裁切。节点不存在时调用方传 hasScaleNode=false，
+ * 这边根本不会被调用，行为退回原样。
+ *
+ * @returns 映射函数：index → 第 index 张参考图在 LoadImage 之后该被谁读取
+ */
+function attachRefScale(prompt, baseId, count, maxSide) {
+  const scaleIds = []
+  for (let index = 0; index < count; index += 1) {
+    const srcId = String(baseId + index)
+    const scaleId = String(baseId + 10 + index)
+    prompt[scaleId] = {
+      class_type: 'ImageScaleToMaxDimension',
+      inputs: { image: [srcId, 0], upscale_method: 'lanczos', largest_size: maxSide },
+    }
+    scaleIds.push(scaleId)
+  }
+  return (index) => {
+    const id = scaleIds[index]
+    return id === undefined ? [String(baseId + index), 0] : [id, 0]
+  }
+}
+function buildQwenEditWorkflow(cfg, args, imageNames, options) {
   // 采样参数一律来自设置页；调用参数不参与（用户要求严格限制）
   const preset = SIZE_PRESETS[cfg.size] ?? SIZE_PRESETS['1:1']
   const [width, height] = preset
@@ -1238,11 +1733,20 @@ function buildQwenEditWorkflow(cfg, args, imageNames) {
 
   // 每张参考图挂一个 LoadImage，接进 TextEncodeQwenImageEditPlus 的 imageN
   // （节点 20 是第一张，同时被节点 6 的 VAEEncode 用作 latent 来源）
+  //
+  // 参考图过大时在 LoadImage 后面接 ImageScaleToMaxDimension：
+  // latent 直接来自参考图，不缩就是按原图尺寸采样——2560×1600 的像素量
+  // 是 1344×768 的 4 倍，采样时间也差不多 4 倍。
+  const refOut = options?.refScaleMax > 0 && options?.hasScaleNode === true
+    ? attachRefScale(prompt, 20, Math.min(imageNames.length, 3), options.refScaleMax)
+    : (index) => [String(20 + index), 0]
   imageNames.slice(0, 3).forEach((name, index) => {
     const nodeId = String(20 + index)
     prompt[nodeId] = { class_type: 'LoadImage', inputs: { image: name } }
-    prompt[4].inputs[`image${index + 1}`] = [nodeId, 0]
+    prompt[4].inputs[`image${index + 1}`] = refOut(index)
   })
+  // latent 也取自缩放后的图，否则采样尺寸还是原图那么大
+  prompt[6].inputs.pixels = refOut(0)
 
   return { width, height, steps, cfgScale, seed, denoise, prompt, edit: true, refCount: imageNames.length }
 }
@@ -2021,8 +2525,12 @@ async function generateImageUnlocked(args, exec) {
         }
         // 先确认当前架构的模型字段都填了，不然空字符串塞进工作流会报难懂的错
         assertArchModels(cfg)
-        const buildOnce = () => {
-          // 按当前架构分发：Qwen / SDXL / Z-Image 的节点图各不相同
+        /**
+         * 按当前架构构建工作流。
+         * 自定义工作流要读盘，所以这里是 async；内置三套只是同步返回。
+         */
+        const buildOnce = async () => {
+          // 按当前架构分发：Qwen / SDXL / Z-Image / 自定义 的节点图各不相同
           const arch = resolveArch(cfg)
           if (uploadedRefs.length > 0 && !arch.supportsEdit) {
             // 不支持的架构别悄悄丢掉参考图，直接说清楚
@@ -2031,9 +2539,26 @@ async function generateImageUnlocked(args, exec) {
               + '请切到 Qwen-Image 或 SDXL 再试，或去掉参考图按文生图出。',
             )
           }
+          // 自定义工作流：设置页填了才覆盖，没填沿用工作流里存的值
+          const buildArgs = arch.id === 'custom'
+            ? {
+              ...args,
+              imageNames: uploadedRefs,
+              steps: cfg.customSteps ?? undefined,
+              cfg: cfg.customCfg ?? undefined,
+              denoise: uploadedRefs.length > 0 ? (cfg.customEditDenoise ?? undefined) : undefined,
+              width: undefined,
+              height: undefined,
+            }
+            : args
+          // 图生图要不要缩参考图：查一次 ImageScaleToMaxDimension 是否存在（带缓存）。
+          // 老版本 ComfyUI 没这个节点，那就别插——插进去整条工作流都会失败。
+          const refOptions = uploadedRefs.length > 0
+            ? await resolveRefScaleOptions(cfg, baseUrl)
+            : undefined
           return uploadedRefs.length > 0 && arch.supportsEdit
-            ? arch.buildEdit(cfg, args, uploadedRefs)
-            : arch.build(cfg, args)
+            ? arch.buildEdit(cfg, buildArgs, uploadedRefs, refOptions)
+            : arch.build(cfg, buildArgs)
         }
 
         const timeoutMs = Math.max(Number(cfg.timeoutMs) || 600000, 30000)
@@ -2047,7 +2572,7 @@ async function generateImageUnlocked(args, exec) {
 
         for (let index = 0; index < total; index += 1) {
           // 每次重新构建工作流 → 未指定 seed 时自然抽到新种子
-          const workflow = buildOnce()
+          const workflow = await buildOnce()
           lastWorkflow = workflow
           const images = await runWorkflow(baseUrl, workflow.prompt, { timeoutMs, signal: exec?.signal })
           const file = await saveImage(images[0], cfg)
@@ -2633,6 +3158,60 @@ async function generateImageUnlocked(args, exec) {
    * 被跨站请求利用。Windows 用 explorer /select 顺手选中那个文件；macOS 用
    * open -R；其余平台退化成打开所在目录。
    */
+  /**
+   * 接收前端拖进来的图片，落到临时目录，返回真实路径。
+   *
+   * 为什么要走上传：浏览器拖放只能拿到 File 对象（有内容、没有路径），
+   * 而参考图最终要交给 ComfyUI 的 LoadImage 读盘，路径是必须的。
+   * 所以先把字节传上来存成文件，再把路径回给前端当参考图用。
+   *
+   * 存到 %TEMP%\easy-paint-refs\ 而不是输出目录：这是中间产物，
+   * 不该混进用户的成品文件夹。重名自动加时间戳，不会互相覆盖。
+   */
+  const onUploadImage = async (req, res) => {
+    if (!isLocalRequest(req)) { respondJson(res, 403, { ok: false, error: '只接受本机请求' }); return }
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return }
+    try {
+      // 文件名走 header：中文名用 encodeURIComponent 编码，这里解码回来
+      const rawName = String(req.headers['x-filename'] ?? '').trim()
+      let name = 'image.png'
+      try { if (rawName !== '') name = decodeURIComponent(rawName) } catch { name = rawName }
+
+      // 只留文件名本身，防路径穿越
+      name = basename(name).replace(/[<>:"/\\|?*\u0000-\u001f]/gu, '_')
+      if (name === '' || name === '.' || name === '..') name = 'image.png'
+      const ext = (name.match(/\.[^.]+$/u)?.[0] ?? '').toLowerCase()
+      if (!['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'].includes(ext)) {
+        respondJson(res, 400, { ok: false, error: '只接受图片文件（png / jpg / webp / bmp / gif）' })
+        return
+      }
+
+      const dir = join(tmpdir(), 'easy-paint-refs')
+      await mkdir(dir, { recursive: true })
+      // 时间戳前缀：同一个文件反复拖进来不会覆盖前一次的
+      const target = join(dir, `${Date.now()}-${name}`)
+
+      // 流式写入：大图也不会把整个文件读进内存
+      await new Promise((resolvePromise, rejectPromise) => {
+        const out = createWriteStream(target)
+        req.on('error', rejectPromise)
+        out.on('error', rejectPromise)
+        out.on('finish', resolvePromise)
+        req.pipe(out)
+      })
+
+      const size = statSync(target).size
+      if (size === 0) {
+        await rm(target, { force: true })
+        respondJson(res, 400, { ok: false, error: '收到的文件是空的' })
+        return
+      }
+      respondJson(res, 200, { ok: true, path: target, name, size })
+    } catch (error) {
+      respondJson(res, 200, { ok: false, error: error?.message ?? String(error) })
+    }
+  }
+
   const onReveal = async (req, res) => {
     if (!isLocalRequest(req)) {
       respondJson(res, 403, { ok: false, error: '只接受本机请求' })
@@ -2720,6 +3299,48 @@ async function generateImageUnlocked(args, exec) {
       })()
     } catch (error) {
       respondJson(res, 500, { ok: false, error: error?.message ?? String(error) })
+    }
+  }
+
+  /**
+   * 列出工作流目录里的自定义工作流，附带自动识别出来的参数位置。
+   * GET 直接返回列表；前端「刷新工作流列表」就是重新打这个接口。
+   */
+  const onWorkflows = async (req, res) => {
+    if (!isLocalRequest(req)) {
+      respondJson(res, 403, { ok: false, error: '只接受本机请求' })
+      return
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { Allow: 'GET, HEAD' })
+      res.end()
+      return
+    }
+    try {
+      const cfg = currentConfig()
+      const dir = resolveCustomWorkflowDir(cfg)
+      const { workflows, errors } = await discoverCustomWorkflows(dir)
+      respondJson(res, 200, {
+        ok: true,
+        dir,
+        workflows: workflows.map((entry) => ({
+          id: entry.id,
+          label: entry.label,
+          task: entry.task,
+          file: entry.file,
+          // 设置页要显示「这个工作流能吃几张图」「有没有 LoRA 槽位」
+          hasImageInput: Boolean(entry.slots.image),
+          hasSecondImage: Boolean(entry.slots.image2),
+          hasNegative: Boolean(entry.slots.negative),
+          hasLora: Boolean(entry.slots.lora),
+          hasSize: Boolean(entry.slots.width),
+          defaults: entry.defaults,
+          notes: entry.notes,
+        })),
+        errors,
+      })
+    } catch (error) {
+      respondJson(res, 200, { ok: false, error: error?.message ?? String(error) })
     }
   }
 
@@ -3184,6 +3805,155 @@ async function generateImageUnlocked(args, exec) {
     }
   }
 
+  /**
+   * 列目录 + 列工作流文件，给设置页的「选工作流」弹窗用。
+   *
+   * 和选 ComfyUI 路径那个弹窗是同一套 qwd-picker 界面，区别只是这里会把
+   * .json 文件也列出来点。不用系统文件对话框：插件界面本来就有一套自己
+   * 风格的弹窗，混用会很跳，而且系统对话框在浏览器被压到后面时还容易看不见。
+   */
+  const onBrowseWorkflows = async (req, res) => {
+    if (!isLocalRequest(req)) {
+      respondJson(res, 403, { ok: false, error: '只接受本机请求' })
+      return
+    }
+    if (req.method !== 'POST') {
+      res.writeHead(405, { Allow: 'POST' })
+      res.end()
+      return
+    }
+    try {
+      let body = null
+      try { body = await readJsonBody(req) } catch { body = null }
+      const target = typeof body?.path === 'string' ? body.path.trim() : ''
+      const result = await listChildDirs(target, { fileExt: CUSTOM_WORKFLOW_SUFFIX })
+
+        // 顺手把每个 json 的识别结果带上，用户点一下就知道这个工作流能干什么。
+        // 判定顺序和 onReadWorkflow 保持一致：先看是不是界面图，再看有没有提示词。
+        const workflows = []
+        for (const file of result.files) {
+          let raw
+          try {
+            raw = JSON.parse(await readFile(file.path, 'utf8'))
+          } catch (error) {
+            // 连 JSON 都不是，也列出来并说原因，省得用户以为文件丢了
+            workflows.push({
+              name: file.name, path: file.path, ok: false,
+              error: describeWorkflowError(error),
+            })
+            continue
+          }
+
+          if (Array.isArray(raw) || typeof raw !== 'object' || raw === null) {
+            workflows.push({
+              name: file.name, path: file.path, ok: false,
+              error: '这不是一个工作流文件',
+            })
+            continue
+          }
+
+          if (isUiFormatWorkflow(raw)) {
+            workflows.push({
+              name: file.name, path: file.path, ok: false,
+              error: describeWorkflowError(null, raw),
+            })
+            continue
+          }
+
+          const slots = detectWorkflowSlots(raw)
+          if (!slots.prompt) {
+            workflows.push({
+              name: file.name, path: file.path, ok: false,
+              error: '这个工作流里没找到提示词节点，没法用来出图',
+            })
+            continue
+          }
+
+          workflows.push({
+            name: file.name,
+            path: file.path,
+            ok: true,
+            slots: {
+              prompt: true,
+              negative: Boolean(slots.negative),
+              steps: Boolean(slots.steps),
+              cfg: Boolean(slots.cfg),
+              denoise: Boolean(slots.seed),
+              width: Boolean(slots.width),
+              height: Boolean(slots.height),
+              image: Boolean(slots.image),
+              image2: Boolean(slots.image2),
+              lora: Boolean(slots.lora),
+            },
+          })
+        }
+
+      respondJson(res, 200, { ok: true, ...result, workflows })
+    } catch (error) {
+      const code = error?.code
+      const msg = code === 'ENOENT' ? '目录不存在'
+        : code === 'ENOTDIR' ? '不是目录'
+          : code === 'EACCES' ? '没有访问权限'
+            : (error?.message ?? String(error))
+      respondJson(res, 200, { ok: false, error: msg })
+    }
+  }
+
+  /**
+   * 读一个工作流文件并返回识别结果（选好之后确认用）。
+   */
+  const onReadWorkflow = async (req, res) => {
+    if (!isLocalRequest(req)) {
+      respondJson(res, 403, { ok: false, error: '只接受本机请求' })
+      return
+    }
+    if (req.method !== 'POST') {
+      res.writeHead(405, { Allow: 'POST' })
+      res.end()
+      return
+    }
+    try {
+      let body = null
+      try { body = await readJsonBody(req) } catch { body = null }
+      const target = typeof body?.path === 'string' ? body.path.trim() : ''
+      if (target === '') throw new Error('没有指定工作流文件')
+      if (!existsSync(target)) throw new Error('文件不存在：' + target)
+
+      const raw = JSON.parse(await readFile(target, 'utf8'))
+      if (Array.isArray(raw) || typeof raw !== 'object' || raw === null) {
+        throw new Error('这不是一个工作流文件')
+      }
+      // ComfyUI 的普通 Save 存的是界面格式（nodes/links），API 格式是平铺的节点表
+      if (isUiFormatWorkflow(raw)) {
+        throw new Error('这是普通 Save 导出的界面图，插件读不了。请在 ComfyUI 里用「Save (API Format)」重新导出。')
+      }
+
+      const slots = detectWorkflowSlots(raw)
+      if (!slots.prompt) throw new Error('这个工作流里没找到提示词节点，没法用来出图。')
+
+      respondJson(res, 200, {
+        ok: true,
+        path: target,
+        file: basename(target),
+        label: basename(target).replace(/\.json$/i, ''),
+        slots: {
+          prompt: true,
+          negative: Boolean(slots.negative),
+          steps: Boolean(slots.steps),
+          cfg: Boolean(slots.cfg),
+          width: Boolean(slots.width),
+          height: Boolean(slots.height),
+          image: Boolean(slots.image),
+          image2: Boolean(slots.image2),
+          lora: Boolean(slots.lora),
+        },
+        defaults: detectWorkflowDefaults(raw, slots),
+      })
+    } catch (error) {
+      respondJson(res, 200, { ok: false, error: error?.message ?? String(error) })
+    }
+  }
+
   const onBrowse = async (req, res) => {
     if (!isLocalRequest(req)) {
       respondJson(res, 403, { ok: false, error: '只接受本机请求' })
@@ -3206,6 +3976,7 @@ async function generateImageUnlocked(args, exec) {
       respondJson(res, 200, { ok: false, error: msg })
     }
   }
+
   // 设置页要用的 HTTP 路由。webServer 已在 inject 里声明，走到这里它一定就绪，
   // 直接同步注册即可（和 dsh-archive-manager 等插件同一套写法）。
   ctx.effect(() => {
@@ -3222,6 +3993,10 @@ async function generateImageUnlocked(args, exec) {
       ctx.webServer.register({ kind: 'exact', path: IMAGE_PATH, handler: onImage }),
       ctx.webServer.register({ kind: 'exact', path: REVEAL_PATH, handler: onReveal }),
       ctx.webServer.register({ kind: 'exact', path: OPEN_OUTPUT_PATH, handler: onOpenOutput }),
+      ctx.webServer.register({ kind: 'exact', path: WORKFLOWS_PATH, handler: onWorkflows }),
+      ctx.webServer.register({ kind: 'exact', path: BROWSE_WORKFLOWS_PATH, handler: onBrowseWorkflows }),
+      ctx.webServer.register({ kind: 'exact', path: READ_WORKFLOW_PATH, handler: onReadWorkflow }),
+      ctx.webServer.register({ kind: 'exact', path: UPLOAD_IMAGE_PATH, handler: onUploadImage }),
     ]
     return () => { for (const dispose of disposers) dispose() }
   }, 'easy-paint: settings routes')

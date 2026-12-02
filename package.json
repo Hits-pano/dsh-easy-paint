@@ -1,6 +1,6 @@
 {
   "name": "dsh-easy-paint",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "description": "用本机 ComfyUI 生成图片的插件，支持 Qwen-Image / SDXL / Z-Image 三套架构切换",
   "keywords": [
     "deepseek-harness",
@@ -49,9 +49,7 @@
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-settings"
-      ]
+      "inject": []
     }
   }
 }
