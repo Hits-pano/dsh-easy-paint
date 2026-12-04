@@ -533,6 +533,8 @@ window.__ModuleLoader__.load({
   column-gap: 20px;
   align-items: start;
   min-width: 0;
+  /* 右栏是绝对定位的（见下面），需要这个当定位基准 */
+  position: relative;
 }
 /* 状态条：第 1 行，只在左列 */
 .qwd-cols > .qwd-col-main > .qwd-conn { grid-column: 1; grid-row: 1; }
@@ -544,42 +546,40 @@ window.__ModuleLoader__.load({
   grid-row: 2;
   min-width: 0;
 }
-/* 右栏卡片：第 2 列，从状态条那行开始一直跨到折叠面板结束。
-   这样右上角不会空出一块，卡片也更高、提示词框能放得下更多字。 */
+/* 右栏卡片：钉在右上角，高度完全由自己决定。
+ *
+ * 为什么用绝对定位而不是 grid item：
+ *   grid 的行高是 auto，只要右栏还在流里，它变高就会把第 1、2 行撑开，
+ *   于是左栏的状态条间距、折叠面板间距跟着一起变高 —— 这正是要避免的。
+ *   align-self / align-items 都拦不住这件事，它们只控制「怎么在格子内对齐」，
+ *   不控制「格子会不会被撑大」。脱离文档流才是真正的解耦。
+ *
+ * 定位基准是 .qwd-col-main（它加了 position: relative），
+ * top: 0 正好对齐状态条上沿。 */
 .qwd-cols > .qwd-col-main > .qwd-row > .qwd-col-side {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  /* 关键：父级是 align-items: start，所有 grid 项默认不拉伸。
-     不写 stretch 的话，grid-row: 1/3 只是「占位」跨两行，
-     实际高度还是按内容算，卡片根本撑不开。 */
-  align-self: stretch;
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: clamp(300px, 32%, 380px);
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-.qwd-cols > .qwd-col-main > .qwd-row > .qwd-col-side > .qwd-side-card {
-  flex: 1 1 auto;
-  height: 100%;
 }
 /* 保存栏：第 3 行，只在左列 */
 .qwd-cols > .qwd-col-main > .qwd-savebar { grid-column: 1; grid-row: 3; }
 /* 「已保存」这类状态提示：也只在左列，否则会被 grid 自动放到右栏去 */
 .qwd-cols > .qwd-col-main > .qwd-status { grid-column: 1; grid-row: 4; }
 /* 折叠面板栈：只是纵向堆叠，面板间距沿用 .qwd-fold 自己的 margin */
-/* 左栏「五个折叠面板」+ 右栏快速出图卡片：同一行，stretch 自动等高。
-   右栏高度 = 五个面板 + 它们之间的间隔，全是浏览器自己算的，不用写死像素。 */
+/* 左栏：五个折叠面板纵向堆叠。右栏不再和它等高，两栏各管各的高度。 */
 .qwd-fold-stack { display: flex; flex-direction: column; min-width: 0; }
-/* 最后一个面板不要底部外边距。
-   右栏跨「状态条 + 面板」两行，行高由这两行的实际尺寸决定；
-   最后一个面板的 10px 下边距会被算进行高，导致右栏比左栏底边多出 10px。
-   去掉它，右栏底边才和「自定义工作流」对齐（保存栏自己有 24px 上边距）。 */
+/* 最后一个面板不要底部外边距：下面的保存栏自己有上边距，再叠 10px 会显得松。 */
 .qwd-fold-stack > .qwd-fold:last-child { margin-bottom: 0; }
 
 /* 右栏整块做成一张卡片，和左边折叠面板同一套外观
    （同样的圆角、底色、描边），这样两栏看起来是一个界面的两个部分，
    而不是右边凭空浮着一块内容。 */
-/* 卡片高度不写死：它和 .qwd-fold-stack 是 .qwd-row 的兄弟，
-   stretch 让两者自动等高，也就是「五个折叠面板 + 它们之间的间隔」的高度。 */
+/* 卡片高度不写死：由内容（头部 + 参考图区 + 提示词框 + 按钮）决定，
+   和左栏折叠面板没有任何联动。 */
 .qwd-side-card {
   display: flex;
   flex-direction: column;
@@ -601,10 +601,7 @@ window.__ModuleLoader__.load({
 /* 卡片内容区：和头部留出间距，各项之间保持 .qwd-quick 自己的 10px */
 .qwd-side-body {
   padding: 14px;
-  /* 卡片高度固定（= 左侧折叠面板收起总高）。这里不滚动，
-     剩余高度交给里面的提示词框吃掉，所以永远不会出现滚动条。 */
-  flex: 1 1 auto;
-  min-height: 0;
+  /* 卡片高度跟着内容走，这里不再吃掉剩余空间。 */
   display: flex;
   flex-direction: column;
 }
@@ -616,7 +613,12 @@ window.__ModuleLoader__.load({
   .qwd-cols > .qwd-col-main { grid-template-columns: minmax(0, 1fr); }
   .qwd-cols > .qwd-col-main > .qwd-conn { grid-row: 1; }
   .qwd-cols > .qwd-col-main > .qwd-row > .qwd-fold-stack { grid-row: 2; }
-  .qwd-cols > .qwd-col-main > .qwd-row > .qwd-col-side { grid-column: 1; grid-row: 3; margin-top: 16px; }
+  /* 窄屏摞成一列：右栏回到正常文档流，跟在设置下面 */
+  .qwd-cols > .qwd-col-main > .qwd-row > .qwd-col-side {
+    position: static;
+    width: auto;
+    margin-top: 16px;
+  }
   .qwd-cols > .qwd-col-main > .qwd-savebar { grid-row: 4; }
 }
 /* 窄屏收紧边距，避免内容贴边 */
@@ -925,7 +927,7 @@ window.__ModuleLoader__.load({
   color: #8bbcff;
 }
 /* 快速出图：提示词 + 参考图 + 出图按钮 + 结果缩略图（本面板不显示进度） */
-.qwd-quick { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; }
+.qwd-quick { display: flex; flex-direction: column; gap: 10px; }
 /* 参考图拖放区：虚线框，拖进来时整块高亮 */
 .qwd-drop {
   /* 拖放区用 flex 列 + 居中对齐。
@@ -954,13 +956,9 @@ window.__ModuleLoader__.load({
 }
 .qwd-drop-off { opacity: .55; cursor: default; }
 .qwd-drop-title { font-size: 12px; line-height: 1.6; }
-/* 卡片高度固定时，把剩余高度一路传给提示词框：
-   .qwd-side-body (flex 列) → .qwd-quick (flex 列) → 含提示词的那一列 → textarea
-   每一层都要能伸缩，否则中间某层按内容高度卡住，剩下的空间就浪费掉了。 */
-.qwd-side-body > .qwd-quick { flex: 1 1 auto; min-height: 0; }
+/* 卡片高度不再固定，整条「把剩余高度传给提示词框」的弹性链已经拆掉；
+   提示词框自己占固定高度，想看更多就往下拖它。 */
 .qwd-quick > .qwd-field-column:has(.qwd-quick-prompt) {
-  flex: 1 1 auto;
-  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -1001,11 +999,12 @@ window.__ModuleLoader__.load({
   font: inherit;
   font-size: 13px;
   line-height: 1.6;
-  resize: none;
-  /* 高度不写死：卡片高度固定后，提示词框吃满所在列剩下的空间，
-     写得再多也不会把卡片顶出滚动条。min-height 保证再挤也有几行可用。 */
-  flex: 1 1 auto;
+  /* 高度自己定：默认 8 行左右，想更高就拖下边缘。
+     卡片高度跟着它变，不再被左栏拉着走。 */
+  height: 180px;
   min-height: 88px;
+  max-height: 70vh;
+  resize: vertical;
 }
 .qwd-quick-prompt:focus {
   outline: none;
@@ -1017,9 +1016,6 @@ window.__ModuleLoader__.load({
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
-  /* 卡片被拉到和左栏等高后，多出来的空间留在这里：
-     让「出图」按钮停在卡片底部，而不是中间留一大片空白。 */
-  margin-top: auto;
 }
 .qwd-quick-btn { min-width: 96px; flex: none; }
 .qwd-quick-error { font-size: 12px; line-height: 1.5; color: #e0867c; }
